@@ -243,38 +243,48 @@ gl_FragColor=vec4(c,1.);
  }
  drawTimberVolume(result,enabled){if(this.timberPreview){disposeGroup(this.timberPreview);this.timberPreview=null;}if(!enabled||this.trial)return;const group=new T.Group();this.timberPreview=group;this.boat.add(group);for(const c of result.chambers){const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.Float32BufferAttribute(c.surface,3));const shell=mesh(geometry,new T.MeshBasicMaterial({color:'#70c4bd',side:T.DoubleSide,transparent:true,opacity:.22,depthTest:false,depthWrite:false}),group);shell.renderOrder=45;for(const p of c.rim){const mark=mesh(new T.SphereGeometry(.055,7,5),new T.MeshBasicMaterial({color:'#e4bc68',depthTest:false}),group,p);mark.renderOrder=46;}}}
  setQuality(settings,mobile){applyWorldQuality(this,settings,mobile);}
+ recordTemporalFailure(engine,error){
+  this.unavailableTemporalEngines??=new Set();
+  this.unavailableTemporalEngines.add(engine);
+  console.warn(`WebGPU temporal sea trial (${engine}) unavailable`,error);
+ }
  tryTemporalTrial(timestamp){
   if(!this.temporalTrialEnabled||!this.trial||this.temporalComparison||this.cutaway||this.xray){
    this.temporalTrial?.hide();
    return false;
   }
+  const requested=this.qualitySettings.temporalEngine;
+  const engine=this.unavailableTemporalEngines?.has(requested)?'pmndrs':requested;
+  if(this.temporalTrial&&this.temporalTrial.engine!==engine){
+   const previous=this.temporalTrial;
+   this.temporalTrial=null;
+   previous.dispose();
+  }
   if(this.temporalTrial){
+   const active=this.temporalTrial;
    try{
-    return this.temporalTrial.render(this.graphics.upscaleRatio,timestamp);
+    return active.render(this.graphics.upscaleRatio,timestamp);
    }catch(error){
-    this.temporalTrial.dispose();
     this.temporalTrial=null;
-    this.temporalTrialFailed=true;
-    console.warn('WebGPU temporal sea trial fell back to WebGL',error);
+    active.dispose();
+    this.recordTemporalFailure(engine,error);
    }
-  }else if(!this.temporalTrialPending&&!this.temporalTrialFailed&&navigator.gpu){
+  }else if(!this.temporalTrialPending&&!this.unavailableTemporalEngines?.has(engine)&&navigator.gpu){
    this.temporalTrialPending=import('./temporal-trial.js').then(async({TemporalTrial})=>{
-    const next=await TemporalTrial.create(this);
+    const next=await TemporalTrial.create(this,engine);
     try{
      next.resize(this.graphics.upscaleRatio);
      await next.start();
+     if(!this.temporalTrialEnabled||!this.trial||this.qualitySettings.temporalEngine!==requested){next.dispose();return;}
      this.temporalTrial=next;
-     next.renderer.backend.device.lost.then(()=>{
+     next.renderer.backend.device.lost.then(info=>{
       if(this.temporalTrial!==next)return;
       this.temporalTrial=null;
-      this.temporalTrialFailed=true;
       next.dispose();
+      this.recordTemporalFailure(engine,info.message);
      });
     }catch(error){next.dispose();throw error;}
-   }).catch(error=>{
-    this.temporalTrialFailed=true;
-    console.warn('WebGPU temporal sea trial unavailable',error);
-   }).finally(()=>{this.temporalTrialPending=null;});
+   }).catch(error=>this.recordTemporalFailure(engine,error)).finally(()=>{this.temporalTrialPending=null;});
   }
   return false;
  }

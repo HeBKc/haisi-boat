@@ -25,7 +25,7 @@ files["tools/fetch_terrain.py"] = root / "release/fetch_terrain.py"
 files["tools/fetch_chart.py"] = root / "release/fetch_chart.py"
 for folder in ("game", "vendor", "examples", "src"):
     for file in (root / folder).rglob("*"):
-        if file.is_file() and file.suffix in {".js", ".css", ".json", ".txt", ".svg", ".webp", ".glb", ".hdr"}:
+        if file.is_file() and file.suffix in {".js", ".css", ".json", ".txt", ".svg", ".webp", ".glb", ".hdr", ".wasm"}:
             files[file.relative_to(root).as_posix()] = file
 for name in ("index.html", "lesson.js", "lesson.css", "flood-comparison.js",
              "comparison-results-v1.json", "sources.md"):

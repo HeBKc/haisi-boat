@@ -22,9 +22,10 @@ export const modules=[
 
 export function currentModule(location){
  const params=new URLSearchParams(location.search);
- if(location.pathname.endsWith('/navigation.html'))return 'navigation';
- if(location.pathname.endsWith('/cargo.html'))return 'cargo';
- if(location.pathname.includes('/research/'))return 'comparison';
- if(location.pathname.endsWith('/harbor.html')||params.has('harbor'))return 'harbor';
+ const page=location.pathname.replace(/\.html$/,'');
+ if(page.endsWith('/navigation'))return 'navigation';
+ if(page.endsWith('/cargo'))return 'cargo';
+ if(/\/research(?:\/|$)/.test(page))return 'comparison';
+ if(page.endsWith('/harbor')||params.has('harbor'))return 'harbor';
  return params.get('lesson')||params.get('workshop')||'workshop';
 }

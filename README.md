@@ -10,7 +10,9 @@ r75 改进船与水交界。高和极致水面档根据浪峰高度与波面陡�
 
 船坞、海试、看图寻港和刺桐港展馆可开启 AMD FSR 1。在船坞的「菜单 → 设置 → 超分辨率档位」或独立场景的「FSR 1 超分辨率」选择极限质量、质量、平衡或性能。场景分别以约 77%、67%、59% 或 50% 的单边分辨率绘制，再经过 AMD EASU 放大及 RCAS 锐化。菜单和海图按原分辨率绘制。选项默认关闭，设备需要支持 WebGL 2 的浮点颜色缓冲。[AMD FSR 1](https://gpuopen.com/fidelityfx-superresolution/)
 
-r78 在自由海试提供基于 `@pmndrs/upscaler` 的 WebGPU 时域重建。在「菜单 → 设置」选择超分档位并开启「时域超分（WebGPU 试航）」。海面裁切与 WebGL 共用体素和船体边界，舱内只绘制由模拟进水产生的水面。波面提供运动矢量，飞沫提供响应遮罩。剖面、教学对照和 WebGPU 初始化失败时回到 WebGL。手机 WebGPU 需要安全上下文，通常是 HTTPS。当前使用 FSR 2/3 架构的开源 WebGPU 实现，AMD 官方 SDK 独立版本和手机实测增益仍待验证。[WebGPU 移植项目](https://github.com/pmndrs/upscaler) · [AMD FSR 文档](https://gpuopen.com/fidelityfx-super-resolution-3/)
+r78 在自由海试提供基于 `@pmndrs/upscaler` 的 WebGPU 时域重建。在「菜单 → 设置」选择超分档位并开启「时域超分（WebGPU 试航）」。海面裁切与 WebGL 共用体素和船体边界，舱内只绘制由模拟进水产生的水面。波面提供运动矢量，飞沫提供响应遮罩。剖面、教学对照和 WebGPU 初始化失败时回到 WebGL。手机 WebGPU 需要安全上下文，通常是 HTTPS。当前使用 FSR 2/3 架构的开源 WebGPU 实现，手机实测增益仍待验证。[WebGPU 移植项目](https://github.com/pmndrs/upscaler) · [AMD FSR 文档](https://gpuopen.com/fidelityfx-super-resolution-3/)
+
+r79 在「时域算法」中加入独立的 **FSR 2** 和 **FSR 3.1.4**。两项使用开源 `sp-fidelity` 的 Rust/WGSL 移植，与 Three.js 共用同一个 WebGPU 设备。设备能力不足时依次尝试 pmndrs 和 WebGL。两项均为超分，未开启插帧。真机帧率与功耗仍待测。[验证和复跑](docs/VALIDATION-r79.md) · [sp-fidelity](https://github.com/stevepryde/sp-fidelity)
 
 「菜单 → 设置 → 光照与材质」可以开启 WebGL 屏幕空间漫反射间接光。GLSL 从邻近可见表面估算一次有色漫反射，使用现有深度和颜色捕获，与 SSAO 共用低分辨率滤波。适用于船板、舱壁与船坞构件附近，默认关闭。
 
@@ -69,6 +71,10 @@ npm start
 曲木试玩入口：**http://127.0.0.1:4173/?workshop=curved**，独立保存，保留原有设计。直料入口为 `/?workshop=timber`，普通入口为 `http://127.0.0.1:4173/`。不要直接双击 HTML；使用本地 HTTP 服务。`Ctrl+C` 停止服务。若端口被占用，可先运行 `$env:PORT = '4174'`。
 
 手机可切换标准与紧凑控件。点 **编辑** 展开建造工具，点 **操舵** 展开海试滑块。右上角支持浏览器全屏和沉浸布局。手机与电脑在同一 Wi-Fi 时，使用 `npm run dev:lan` 并从手机访问电脑的局域网 IP。详见 [手机操作与预览](docs/MOBILE.md)。
+
+## Cloudflare Pages
+
+把已生成的 `deploy/` 文件夹拖到 Cloudflare Pages 的 Direct Upload。源码中运行 `npm run build:pages` 可在项目根目录生成一份新的部署文件夹。[部署说明](docs/DEPLOY-PAGES.md)
 
 ## 建议先这样试玩
 

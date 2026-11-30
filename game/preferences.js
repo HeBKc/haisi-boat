@@ -20,7 +20,7 @@ export const upscaleChoices=Object.entries(upscaleModes).map(([key,{label,ratio}
   [key,key==='off'?label:`${label} · ${Math.round(100/ratio)}%`]);
 
 export const defaultPreferences = Object.freeze({
-  graphics: 'auto', scale: 0, upscale:'off', temporalTrial:false, fps: 0, shadow: 'auto', effects: true, lighting: 'auto',
+  graphics: 'auto', scale: 0, upscale:'off', temporalTrial:false, temporalEngine:'pmndrs', fps: 0, shadow: 'auto', effects: true, lighting: 'auto',
   sky: 'auto', shafts: 'auto', sun: 'golden',
   skyPanorama:'auto', volumetricClouds:'auto', volumetricFog:'auto', bloom:'auto',
   ambientOcclusion: 'auto', diffuseBounce:false, materialDetail: 'auto',
@@ -35,6 +35,7 @@ export function normalizePreferences(input = {}) {
   if (Object.hasOwn(graphicsPresets, input.graphics) || input.graphics === 'auto') result.graphics = input.graphics;
   if(Object.hasOwn(upscaleModes,input.upscale))result.upscale=input.upscale;
   for (const [name, values] of Object.entries({
+    temporalEngine:['pmndrs','fsr2','fsr3'],
     scale: [0,.75,1,1.25,1.65,2], fps: [0,30,60,120], shadow: ['auto','off','low','high'],
     lighting: ['auto','standard','optical'], sky: ['auto','basic','atmosphere'],
     shafts: ['auto','off','on'], sun: ['golden','morning','day'],

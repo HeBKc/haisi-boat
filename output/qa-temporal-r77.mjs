@@ -10,6 +10,9 @@ const artifacts=path.resolve(process.env.HAISI_QA_OUTPUT??'output/r78');
 const software=process.env.HAISI_QA_SOFTWARE==='1';
 const glOnly=process.env.HAISI_QA_WEBGL==='1';
 const benchmark=process.env.HAISI_QA_BENCHMARK==='1';
+const temporalEngine=process.env.HAISI_QA_TEMPORAL_ENGINE??'pmndrs';
+const expectedEngine=process.env.HAISI_QA_EXPECT_TEMPORAL_ENGINE??temporalEngine;
+assert([temporalEngine,expectedEngine].every(engine=>['pmndrs','fsr2','fsr3'].includes(engine)),'Unknown temporal algorithm');
 const attachedPort=process.env.HAISI_QA_CDP_PORT;
 const testPort=Number(process.env.HAISI_QA_HTTP_PORT??0);
 assert(!attachedPort||(benchmark&&!software&&/^\d{1,5}$/.test(attachedPort)&&Number(attachedPort)>0&&Number(attachedPort)<65536),
@@ -22,6 +25,7 @@ const chromePath=process.env.CHROME_PATH??(linux?'chromium':'C:/Program Files/Go
 const browserFlags=linux?['--no-sandbox','--disable-dev-shm-usage']:[];
 if(software)browserFlags.push('--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-gpu-watchdog');
 if(software&&!glOnly)browserFlags.push('--use-webgpu-adapter=swiftshader');
+if(software&&process.env.HAISI_QA_EXTENDED_LIMITS==='1')browserFlags.push('--disable-dawn-features=tiered_adapter_limits');
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const profile=attachedPort?null:await mkdtemp(path.join(tmpdir(),'haisi-fsr-'));
 const server=fork(path.join(root,'server.mjs'),[],{cwd:root,execArgv:[],windowsHide:true,
@@ -185,24 +189,25 @@ async function run(){
    if(temporalTrial&&glOnly)continue;
    await goto('/home.html');
    await waitFor(`location.pathname==='/home.html' && document.readyState==='complete'`);
-   await evaluate(`localStorage.setItem('haisi-settings-v1',${JSON.stringify(JSON.stringify({graphics:'low',waterEffects:'high',fps:60,upscale,temporalTrial}))});`);
+   await evaluate(`localStorage.setItem('haisi-settings-v1',${JSON.stringify(JSON.stringify({graphics:'low',waterEffects:'high',fps:60,upscale,temporalTrial,temporalEngine}))});`);
    await goto('/?play=1&qa=1');
    await waitFor('!!document.querySelector("#launch") && !document.querySelector("#loading")');
    await grab();await offscreen();
    await launchFFT();
    await waitFor('qaWorld.trial?.environment.oceanModel==="spectrum"');
-   if(temporalTrial)await waitFor('!navigator.gpu || qaWorld.temporalTrialFailed || (qaWorld.temporalTrial && !qaWorld.temporalTrial.canvas.hidden)');
+   if(temporalTrial)await waitFor('!navigator.gpu || qaWorld.unavailableTemporalEngines?.has("pmndrs") || (qaWorld.temporalTrial && !qaWorld.temporalTrial.canvas.hidden)');
    // Warm up after the requested renderer has initialized. Use the real phone
    // screen and regular animation loop without changing its refresh rate.
    await pause(3000);
    const active=await evaluate(`qaWorld.temporalTrial && !qaWorld.temporalTrial.canvas.hidden?'webgpu':qaWorld.upscaler.input&&qaWorld.upscaler.spatial?'fsr1':'native'`);
    const measurement=await evaluate(`(${measureTrial.toString()})(10000)`);
-   runs.push({requested:name,active,...measurement});
+   const actualEngine=active==='webgpu'?await evaluate('qaWorld.temporalTrial?.engine'):null;
+   runs.push({requested:name,active,engine:actualEngine,...measurement});
   }
   const browser=await evaluate(`({userAgent:navigator.userAgent,screen:[screen.width,screen.height],
    devicePixelRatio,secureContext:isSecureContext,webgpuExposed:!!navigator.gpu})`);
   const report={source:attachedPort?'attached-browser':software?'software-emulation':'desktop-mobile-emulation',
-   browser,configuration:{wind:23,ocean:'spectrum',quality:'low',waterEffects:'high',fpsLimit:60,warmupMs:3000},runs,errors};
+   browser,configuration:{wind:23,ocean:'spectrum',quality:'low',waterEffects:'high',fpsLimit:60,warmupMs:3000,temporalEngine},runs,errors};
   await writeFile(path.join(artifacts,'trial-benchmark.json'),JSON.stringify(report,null,2)+'\n');
   console.log(JSON.stringify(report));
   assert(runs.every(run=>run.visible&&run.stableSize&&run.animationFrameMs.count>0),
@@ -218,7 +223,7 @@ async function run(){
  }
  await call('Emulation.setDeviceMetricsOverride',{width:software?540:1090,height:software?500:720,deviceScaleFactor:1,mobile:false});
  await goto('/home.html');await waitFor('document.readyState==="complete"');
- await evaluate(`localStorage.setItem('haisi-settings-v1',JSON.stringify({graphics:'low',waterEffects:'high',fps:30,upscale:'balanced',temporalTrial:${!glOnly},diffuseBounce:${glOnly}}));`);
+ await evaluate(`localStorage.setItem('haisi-settings-v1',JSON.stringify({graphics:'low',waterEffects:'high',fps:30,upscale:'balanced',temporalTrial:${!glOnly},temporalEngine:${JSON.stringify(temporalEngine)},diffuseBounce:${glOnly}}));`);
  await goto('/?play=1&qa=1');await waitFor('!document.querySelector("#loading")');await grab();await offscreen();
  const launch=async()=>{
   await launchFFT();
@@ -255,10 +260,11 @@ async function run(){
   assert.deepEqual(water.hull.dry,sky,'analytic hull clipping works without a voxel field');
   const state=()=>evaluate(`(()=>{
    const t=qaWorld.temporalTrial;
-   return {ratio:t.ratio,input:t.pass.upscaler.renderWidth,output:t.width,meshes:t.pairs.size,
+   return {engine:t.engine,ratio:t.ratio,input:t.pass.upscaler.renderWidth,output:t.width,meshes:t.pairs.size,
     fields:t.boundaries.field.count.value,ready:t.pass.upscaler.isReady};
   })()`);
   const desktop=await state();
+  assert.equal(desktop.engine,expectedEngine);
   assert.equal(desktop.ratio,1.7);
   assert(desktop.meshes>15&&desktop.fields>0&&desktop.input<desktop.output&&desktop.ready);
   await captureTrial('r78-temporal-desktop');
@@ -296,6 +302,7 @@ async function run(){
   await goto('/?play=1&qa=1');await waitFor('!document.querySelector("#loading")');await grab();await offscreen();
   await launch();await captureTrial('r78-temporal-mobile');
   const mobile=await state();
+  assert.equal(mobile.engine,expectedEngine);
   assert.equal(mobile.ratio,1.7);
   assert(mobile.input<mobile.output);
   console.log(JSON.stringify({path:software?'WebGPU offscreen':'WebGPU',desktop,mobile,water,effects,errors}));

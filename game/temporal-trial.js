@@ -7,23 +7,44 @@ import {oceanAxis,liquidBoundary} from './water-geometry.js';
 import {waterMaterial,liquidUniforms,TemporalSpray} from './temporal-water.js';
 
 export class TemporalTrial{
-  static async create(world){
-    const renderer=new T.WebGPURenderer({antialias:false,powerPreference:world.mobileGraphics?'low-power':'high-performance'});
+  static async create(world,engine='pmndrs'){
+    const options={antialias:false,powerPreference:world.mobileGraphics?'low-power':'high-performance'};
+    let fidelity,FidelityUpscaler,renderer,pass;
     try{
+      if(engine!=='pmndrs'){
+        const bridge=await import('./fidelity-upscaler.js');
+        FidelityUpscaler=bridge.FidelityUpscaler;
+        fidelity=await bridge.requestFidelity(engine);
+        options.device=fidelity.gpu_device();
+      }
+      renderer=new T.WebGPURenderer(options);
       await renderer.init();
       if(!renderer.backend.isWebGPUBackend)throw Error('WebGPU unavailable');
-      return new TemporalTrial(world,renderer);
-    }catch(error){renderer.dispose();throw error;}
+      pass=new UpscalePass(renderer,{shareVelocityMatrix:!fidelity});
+      if(fidelity){
+        pass.upscaler.dispose();
+        pass.upscaler=new FidelityUpscaler(renderer,fidelity,engine);
+      }
+      return new TemporalTrial(world,renderer,pass,engine,options.device);
+    }catch(error){
+      pass?.dispose();
+      if(!pass)fidelity?.free();
+      renderer?.dispose();
+      options.device?.destroy();
+      throw error;
+    }
   }
 
-  constructor(world,renderer){
+  constructor(world,renderer,pass,engine,ownedDevice){
     this.world=world;
     this.renderer=renderer;
+    this.engine=engine;
+    this.ownedDevice=ownedDevice;
     this.onGPUError=({error})=>{this.failed=error;};
     renderer.backend.device.addEventListener('uncapturederror',this.onGPUError);
     this.renderer.toneMapping=T.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure=world.renderer.toneMappingExposure;
-    this.pass=new UpscalePass(renderer);
+    this.pass=pass;
     this.canvas=renderer.domElement;
     this.canvas.className='temporal-trial-canvas';
     this.canvas.hidden=true;
@@ -96,6 +117,7 @@ export class TemporalTrial{
     this.boundaries.field.atlas.value.dispose();
     for(const copy of this.materials.values())copy.dispose();
     this.renderer.dispose();
+    this.ownedDevice?.destroy();
   }
 
   resize(ratio){
