@@ -250,8 +250,7 @@ gl_FragColor=vec4(c,1.);
   }
   if(this.temporalTrial){
    try{
-    this.temporalTrial.render(this.graphics.upscaleRatio,timestamp);
-    return true;
+    return this.temporalTrial.render(this.graphics.upscaleRatio,timestamp);
    }catch(error){
     this.temporalTrial.dispose();
     this.temporalTrial=null;

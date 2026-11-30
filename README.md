@@ -8,9 +8,11 @@ r76 新增 Poly Haven 实拍 HDR 天空、分辨率独立预算的体积云、�
 
 r75 改进船与水交界。高和极致水面档根据浪峰高度与波面陡度生成白浪，按船速和浪面碰撞发射水滴，部分飞沫随风飘散。船侧水线、尾迹和潮滩浪线使用分层泡沫着色。斜阳与阴影中的船板使用调整后的天光补光。
 
-船坞、海试、看图寻港和刺桐港展馆可开启 AMD FSR 1。在船坞的「菜单 → 设置」或独立场景的「FSR 1 超分辨率」选择极限质量、质量、平衡或性能。场景分别以约 77%、67%、59% 或 50% 的单边分辨率绘制，再经过 AMD EASU 放大及 RCAS 锐化。菜单和海图按原分辨率绘制。选项默认关闭，设备需要支持 WebGL 2 的浮点颜色缓冲。[AMD FSR 1](https://gpuopen.com/fidelityfx-superresolution/)
+船坞、海试、看图寻港和刺桐港展馆可开启 AMD FSR 1。在船坞的「菜单 → 设置 → 超分辨率档位」或独立场景的「FSR 1 超分辨率」选择极限质量、质量、平衡或性能。场景分别以约 77%、67%、59% 或 50% 的单边分辨率绘制，再经过 AMD EASU 放大及 RCAS 锐化。菜单和海图按原分辨率绘制。选项默认关闭，设备需要支持 WebGL 2 的浮点颜色缓冲。[AMD FSR 1](https://gpuopen.com/fidelityfx-superresolution/)
 
-FSR 2/3 的时域接入已核对所需渲染输入。现有 Three.js WebGL 场景使用自定义 GLSL 海面和屏幕空间合成，尚需增加对象及动态波面的运动矢量、抖动投影和透明水花的响应数据。已评估的 `@pmndrs/upscaler` 依赖 WebGPU 计算及 Three.js 的 WebGPU 渲染器。当前版本提供上述空间超分辨率选项。[AMD FSR 2 文档](https://gpuopen.com/manuals/fsr_sdk/techniques/super-resolution-temporal/) · [AMD FSR 3 文档](https://gpuopen.com/fidelityfx-super-resolution-3/) · [WebGPU 移植项目](https://github.com/pmndrs/upscaler)
+r78 在自由海试提供基于 `@pmndrs/upscaler` 的 WebGPU 时域重建。在「菜单 → 设置」选择超分档位并开启「时域超分（WebGPU 试航）」。海面裁切与 WebGL 共用体素和船体边界，舱内只绘制由模拟进水产生的水面。波面提供运动矢量，飞沫提供响应遮罩。剖面、教学对照和 WebGPU 初始化失败时回到 WebGL。手机 WebGPU 需要安全上下文，通常是 HTTPS。当前使用 FSR 2/3 架构的开源 WebGPU 实现，AMD 官方 SDK 独立版本和手机实测增益仍待验证。[WebGPU 移植项目](https://github.com/pmndrs/upscaler) · [AMD FSR 文档](https://gpuopen.com/fidelityfx-super-resolution-3/)
+
+「菜单 → 设置 → 光照与材质」可以开启 WebGL 屏幕空间漫反射间接光。GLSL 从邻近可见表面估算一次有色漫反射，使用现有深度和颜色捕获，与 SSAO 共用低分辨率滤波。适用于船板、舱壁与船坞构件附近，默认关闭。
 
 r45 将刺桐港船场和二十件造船器械移至独立展览页。造船界面维持平静水面，启航时选定的水深用于自由试航的开阔水域海床。靠近岸线时，地形切换到高精度网格，邻近地块参与船体碰撞。泉州湾附近包含 14 级 Terrarium 高程瓦片，旧版 `?harbor=1` 链接可继续打开港口展览。
 

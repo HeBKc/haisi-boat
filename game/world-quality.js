@@ -17,7 +17,7 @@ export function applyWorldQuality(world, settings, mobile = world.mobileGraphics
     sun.shadow.map = null;
     sun.shadow.mapSize.set(shadow, shadow);
   }
-  world.ambientOcclusion.configure(graphics.ambientOcclusion);
+  world.ambientOcclusion.configure(graphics.ambientOcclusion,graphics.diffuseBounce);
   world.water.setQuality(graphics);
   setSkyPanorama(world.water.shared,graphics.panorama);
   if(world.buildSite?.sky?.material.uniforms.skyPanorama)setSkyPanorama(world.buildSite.sky.material.uniforms,graphics.panorama);

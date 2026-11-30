@@ -23,7 +23,7 @@ export const defaultPreferences = Object.freeze({
   graphics: 'auto', scale: 0, upscale:'off', temporalTrial:false, fps: 0, shadow: 'auto', effects: true, lighting: 'auto',
   sky: 'auto', shafts: 'auto', sun: 'golden',
   skyPanorama:'auto', volumetricClouds:'auto', volumetricFog:'auto', bloom:'auto',
-  ambientOcclusion: 'auto', materialDetail: 'auto',
+  ambientOcclusion: 'auto', diffuseBounce:false, materialDetail: 'auto',
   physicsHz: 60, maxSteps: 24, speed: 1, waterModel: 'standard', oceanModel: 'classic',
   seaFetch: 12000, seaDepth: 100, waterEffects: 'auto',
 });
@@ -48,6 +48,7 @@ export function normalizePreferences(input = {}) {
   })) {
     if (values.includes(input[name])) result[name] = input[name];
   }
+  if (typeof input.diffuseBounce === 'boolean') result.diffuseBounce=input.diffuseBounce;
   if (typeof input.effects === 'boolean') result.effects = input.effects;
   if (typeof input.temporalTrial === 'boolean') result.temporalTrial=input.temporalTrial;
   return result;
@@ -99,6 +100,7 @@ export function effectiveGraphics(settings, mobile) {
       settings.volumetricClouds==='auto'&&rich&&!mobile?(desktopUltra?2:1):0,
     fog:settings.volumetricFog==='on'||(settings.volumetricFog==='auto'&&rich&&!mobile),
     bloom:settings.bloom==='on'||(settings.bloom==='auto'&&rich&&!mobile),
+    diffuseBounce: Boolean(settings.diffuseBounce&&settings.effects),
     ambientOcclusion: ambientOcclusion !== 'auto' ? ambientOcclusion :
       rich && (!mobile || preset.detail) ? (desktopUltra ? 'high' : 'standard') : 'off',
     materialDetail: materialDetail !== 'auto' ? materialDetail :

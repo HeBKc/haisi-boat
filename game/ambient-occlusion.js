@@ -23,17 +23,20 @@ uniform mat4 projection;
 uniform vec2 depthPixel;
 uniform float radius;
 uniform int sampleCount;
+uniform bool useBounce;
+uniform sampler2D opaqueColor;
 
 void main(){
   vec3 center=viewPosition(screenUV);
-  if(center.z < -120.){gl_FragColor=vec4(1.);return;}
+  if(center.z < -120.){gl_FragColor=vec4(0.,0.,0.,1.);return;}
   vec3 left=center-viewPosition(screenUV-vec2(depthPixel.x,0.));
   vec3 right=viewPosition(screenUV+vec2(depthPixel.x,0.))-center;
   vec3 down=center-viewPosition(screenUV-vec2(0.,depthPixel.y));
   vec3 up=viewPosition(screenUV+vec2(0.,depthPixel.y))-center;
   vec3 dx=abs(left.z)<abs(right.z)?left:right;
   vec3 dy=abs(down.z)<abs(up.z)?down:up;
-  vec3 normal=normalize(cross(dx,dy));
+  vec3 surface=cross(dx,dy);
+  vec3 normal=surface*inversesqrt(max(dot(surface,surface),1e-12));
   vec3 reference=abs(normal.z)>.95?vec3(0.,1.,0.):vec3(0.,0.,1.);
   vec3 tangent=normalize(cross(reference,normal));
   vec3 binormal=cross(normal,tangent);
@@ -54,8 +57,35 @@ void main(){
     float nearby=1.-smoothstep(radius*.55,radius*1.15,distance(center,hit));
     occluded+=blocked*nearby;
   }
-  float shade=max(.38,1.-2.25*occluded/float(sampleCount));
-  gl_FragColor=vec4(vec3(shade),1.);
+  float shade=sampleCount>0?max(.38,1.-2.25*occluded/float(sampleCount)):1.;
+  vec3 bounce=vec3(0.);
+  if(useBounce){
+    // One local diffuse bounce from visible opaque surfaces. Scene color
+    // comes from the capture before applying this pass, with no feedback.
+    for(int i=0;i<8;i++){
+      float index=float(i),angle=rotation+index*2.399963;
+      float extent=.32+1.38*(index+.5)/8.;
+      vec3 direction=cos(angle)*tangent+sin(angle)*binormal;
+      vec3 point=center+extent*(direction+normal*.5);
+      vec4 clip=projection*vec4(point,1.);
+      if(clip.w<=0.)continue;
+      vec2 uv=clip.xy/clip.w*.5+.5;
+      if(any(lessThanEqual(uv,depthPixel))||any(greaterThanEqual(uv,1.-depthPixel)))continue;
+      vec3 hit=viewPosition(uv),delta=hit-center;
+      float distanceToHit=length(delta);
+      if(distanceToHit<.12||distanceToHit>1.85||hit.z < -120.)continue;
+      float receiver=max(0.,dot(normal,delta/distanceToHit)-.065);
+      if(receiver<=0.)continue;
+      vec3 hitX=viewPosition(uv+vec2(depthPixel.x,0.))-hit;
+      vec3 hitY=viewPosition(uv+vec2(0.,depthPixel.y))-hit;
+      vec3 donor=cross(hitX,hitY);
+      float facing=max(0.,dot(donor*inversesqrt(max(dot(donor,donor),1e-12)),-delta/distanceToHit));
+      float falloff=1.-smoothstep(.38,1.85,distanceToHit);
+      if(max(length(hitX),length(hitY))>.28)continue;
+      bounce+=min(texture2D(opaqueColor,uv).rgb,vec3(2.))*receiver*facing*falloff;
+    }
+  }
+  gl_FragColor=vec4(min(bounce*.25,vec3(1.)),shade);
 }
 `;
 
@@ -66,16 +96,17 @@ uniform vec2 filterStep;
 
 void main(){
   float centerDepth=viewPosition(screenUV).z;
-  if(centerDepth < -120.){gl_FragColor=vec4(1.);return;}
-  float total=0.,weights=0.;
+  if(centerDepth < -120.){gl_FragColor=vec4(0.,0.,0.,1.);return;}
+  vec4 total=vec4(0.);
+  float weights=0.;
   for(int i=-2;i<=2;i++){
     vec2 uv=screenUV+float(i)*filterStep;
     float depth=viewPosition(uv).z;
     float weight=exp(-.27*float(i*i)-abs(depth-centerDepth)*5.);
-    total+=texture2D(occlusionSource,uv).r*weight;
+    total+=texture2D(occlusionSource,uv)*weight;
     weights+=weight;
   }
-  gl_FragColor=vec4(vec3(total/weights),1.);
+  gl_FragColor=total/weights;
 }
 `;
 
@@ -83,6 +114,7 @@ const uniform=value=>({value});
 export class AmbientOcclusion {
   constructor(){
     this.quality='off';
+    this.bounce=false;
     this.uniforms={
       contactAO:uniform(null),contactAOScreen:uniform(new T.Vector2(1,1)),contactAOEnabled:uniform(false)
     };
@@ -95,7 +127,7 @@ export class AmbientOcclusion {
     });
     this.estimate=pass(estimateFragment,{
       projection:uniform(new T.Matrix4()),depthPixel:uniform(new T.Vector2()),
-      radius:uniform(.85),sampleCount:uniform(12),
+      radius:uniform(.85),sampleCount:uniform(12),useBounce:uniform(false),opaqueColor:uniform(null),
     });
     this.filter=pass(filterFragment,{occlusionSource:uniform(null),filterStep:uniform(new T.Vector2())});
     this.scene=new T.Scene();
@@ -106,16 +138,18 @@ export class AmbientOcclusion {
     this.targets=[];
   }
 
-  get enabled(){return this.quality!=='off';}
+  get enabled(){return this.quality!=='off'||this.bounce;}
 
-  configure(quality){
+  configure(quality,bounce=false){
     this.quality=quality;
+    this.bounce=bounce;
     this.pause();
     if(this.enabled)return;
     for(const target of this.targets)target.dispose();
     this.targets.length=0;
     this.uniforms.contactAO.value=null;
     this.depth.sceneDepth.value=null;
+    this.estimate.uniforms.opaqueColor.value=null;
     this.filter.uniforms.occlusionSource.value=null;
   }
 
@@ -138,7 +172,9 @@ export class AmbientOcclusion {
     estimate.projection.value.copy(camera.projectionMatrix);
     estimate.depthPixel.value.set(1/depthTarget.width,1/depthTarget.height);
     estimate.radius.value=high?1.05:.82;
-    estimate.sampleCount.value=high?20:12;
+    estimate.sampleCount.value=high?20:this.quality==='off'?0:12;
+    estimate.useBounce.value=this.bounce;
+    estimate.opaqueColor.value=this.bounce?depthTarget.texture:null;
     const filter=this.filter.uniforms;
     try{
       this.quad.material=this.estimate;
