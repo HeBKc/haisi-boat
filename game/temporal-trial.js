@@ -46,9 +46,18 @@ export class TemporalTrial{
 
     const segments=96;
     const axis=this.axis=oceanAxis(segments,3700);
+    const spacing=axis.map((_,i)=>(axis[Math.min(segments,i+1)]-axis[Math.max(0,i-1)])*.5);
+    this.swellWeights=new Float32Array((segments+1)**2);
+    this.windWeights=new Float32Array(this.swellWeights.length);
     const patch=new T.PlaneGeometry(2,2,segments,segments).rotateX(-Math.PI/2);
     const position=patch.attributes.position;
-    for(let z=0;z<=segments;z++)for(let x=0;x<=segments;x++)position.setXYZ(x+z*(segments+1),axis[x],0,axis[z]);
+    for(let z=0;z<=segments;z++)for(let x=0;x<=segments;x++){
+      const vertex=x+z*(segments+1),step=Math.max(spacing[x],spacing[z]);
+      position.setXYZ(vertex,axis[x],0,axis[z]);
+      // Match the WebGL ocean's spectral bands to the local vertex spacing.
+      this.swellWeights[vertex]=1-T.MathUtils.smoothstep(step,4,18);
+      this.windWeights[vertex]=1-T.MathUtils.smoothstep(step,1.1,6);
+    }
     position.setUsage(T.DynamicDrawUsage);
     patch.attributes.normal.setUsage(T.DynamicDrawUsage);
     const history=new T.BufferAttribute(new Float32Array(position.count),1).setUsage(T.DynamicDrawUsage);
@@ -144,8 +153,9 @@ export class TemporalTrial{
     const view=this.world.water;
     view.updateInterior(trial);
     view.updateFloatBounds();
-    const {hull,field,floats,waveEnergy,waterFx,speed}=this.boundaries;
+    const {hull,field,floats,waveEnergy,waterFx,speed,lightDirection}=this.boundaries;
     const {uniforms:u,shared}=view;
+    lightDirection.value.copy(shared.lightDirection.value);
     hull.count.value=shared.hullCount.value;
     hull.length.value=shared.hullLength.value;
     hull.beam.value=shared.hullBeam.value;
@@ -283,7 +293,7 @@ export class TemporalTrial{
       if(moved&&this.time!==null)this.pass.upscaler.resetHistory();
       ocean.position.set(x,0,z);
       for(let i=0;i<vertices.count;i++){
-        const height=sample(x+vertices.getX(i),z+vertices.getZ(i));
+        const height=sample(x+vertices.getX(i),z+vertices.getZ(i),this.swellWeights[i],this.windWeights[i]);
         previous.setX(i,moved?height:vertices.getY(i));
         vertices.setY(i,height);
       }

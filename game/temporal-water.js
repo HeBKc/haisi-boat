@@ -1,13 +1,13 @@
 import * as T from '../vendor/webgpu/three.webgpu.js';
 import {Break,Discard,Fn,If,Loop,attribute,cameraPosition,float,ivec2,normalWorld,positionGeometry,positionPrevious,positionWorld,
-  instancedBufferAttribute,mix,smoothstep,texture,uniform,uniformArray,uv,vec2,vec3,vec4} from '../vendor/webgpu/three.tsl.js';
+  instancedBufferAttribute,mix,reflect,smoothstep,texture,uniform,uniformArray,uv,vec2,vec3,vec4} from '../vendor/webgpu/three.tsl.js';
 import {oceanBoundary} from './water-geometry.js';
 import {hullStations,oceanFields} from './water-shaders.js';
 
 const slots=(count,create)=>Array.from({length:count},create);
 
 export function waterMaterial(){
-  const water=new T.MeshPhysicalNodeMaterial({roughness:.62,metalness:0,clearcoat:.22,clearcoatRoughness:.48,specularIntensity:.32});
+  const water=new T.MeshPhysicalNodeMaterial({roughness:.58,metalness:0,clearcoat:.05,clearcoatRoughness:.48,specularIntensity:.075});
   const hull={count:uniform(0,'int'),length:uniform(0),beam:uniform(0),inverse:uniform(new T.Matrix4()),
     sections:uniformArray(slots(hullStations,()=>new T.Vector4()),'vec4'),flare:uniformArray(slots(hullStations,()=>0),'float')};
   const field={count:uniform(0,'int'),inverse:uniformArray(slots(oceanFields,()=>new T.Matrix4()),'mat4'),
@@ -18,6 +18,7 @@ export function waterMaterial(){
   const floats={count:uniform(0,'int'),inverse:uniformArray(slots(6,()=>new T.Matrix4()),'mat4'),
     size:uniformArray(slots(6,()=>new T.Vector3()),'vec3')};
   const waveEnergy=uniform(0),waterFx=uniform(0),speed=uniform(0);
+  const lightDirection=uniform(new T.Vector3(0,1,0));
 
   water.positionNode=Fn(()=>{
     positionPrevious.assign(vec3(positionGeometry.x,attribute('previousHeight','float'),positionGeometry.z));
@@ -88,11 +89,16 @@ export function waterMaterial(){
     const pockets=positionWorld.x.mul(2).add(positionWorld.z.mul(.57)).sin().mul(positionWorld.z.mul(3.8).sin()).mul(.5).add(.5);
     const foam=waves.max(contact.mul(smoothstep(.2,2.6,speed).mul(.45).add(.08)))
       .mul(smoothstep(.37,.83,pockets)).mul(smoothstep(0,1,waterFx)).min(.64);
-    const fresnel=cameraPosition.sub(positionWorld).normalize().dot(normalWorld).clamp(0,1).oneMinus().pow(5);
-    const waterTint=mix(vec3(.021,.11,.15),vec3(.23,.34,.39),fresnel.mul(.82));
+    const eye=cameraPosition.sub(positionWorld).normalize().toVar();
+    const fresnel=eye.dot(normalWorld).clamp(0,1).oneMinus().pow(5);
+    const skyRay=reflect(eye.negate(),normalWorld).toVar();
+    const sky=mix(vec3(.38,.35,.29),vec3(.11,.25,.4),skyRay.y.clamp(0,1).pow(.42));
+    const sun=skyRay.dot(lightDirection).clamp(0,1);
+    const glint=sun.pow(26).mul(.12).add(sun.pow(112).mul(.46));
+    const waterTint=mix(vec3(.021,.13,.17),sky,fresnel.mul(.82)).add(vec3(1,.8,.53).mul(glint));
     return mix(waterTint,vec3(.52,.65,.61),foam);
   })();
-  return {water,hull,field,floats,waveEnergy,waterFx,speed,hullDistance,fieldValue};
+  return {water,hull,field,floats,waveEnergy,waterFx,speed,lightDirection,hullDistance,fieldValue};
 }
 
 export function liquidUniforms(){
