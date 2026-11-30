@@ -1,0 +1,24 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {makeTimberBoat,makeTimberSailer} from '../game/timber-design.js';
+import {timberVolume} from '../game/timber-volume.js';
+import {attachmentGraph} from '../game/structure.js';
+import {SeaTrial} from '../game/simulation.js';
+import {validateDesign,makePart,partMass} from '../game/design.js';
+const calm={wind:0,windAngle:0,wave:0};
+const advance=(s,t)=>{for(let i=0;i<t*60;i++)s.step(1/60);};
+test('all timber starting blueprints pass the actual import validator',()=>{for(const frame of [false,true]){const d=makeTimberBoat(frame);assert.deepEqual(validateDesign(d),d);}});
+
+test('individual bottom and side boards enclose an open-top displacement volume',()=>{const d=makeTimberBoat(),v=timberVolume(d);assert.equal(attachmentGraph(d).groups.length,1);assert.ok(v.volume>24&&v.volume<42,JSON.stringify({volume:v.volume}));assert.equal(v.chambers.length,1);assert.ok(v.chambers[0].top>1.3&&v.chambers[0].top<1.9);});
+test('timber frame alone has no imaginary displacement hull',()=>{assert.equal(timberVolume(makeTimberBoat(true)).volume,0);});
+test('a missing bottom board opens the cavity to the sea',()=>{const d=makeTimberBoat();d.parts=d.parts.filter(p=>p.name!=='船底板 3');assert.equal(timberVolume(d).volume,0);});
+test('a missing upper side strake lowers the real spill rim',()=>{const d=makeTimberBoat(),before=timberVolume(d);d.parts=d.parts.filter(p=>p.name!=='右舷板 3');const after=timberVolume(d);assert.ok(after.volume<before.volume*.8);assert.ok(after.volume>before.volume*.3);assert.ok(after.chambers[0].top<before.chambers[0].top-.3);});
+test('disconnected overlapping boards cannot collectively seal a cavity',()=>{const d=makeTimberBoat();d.parts.find(p=>p.name==='船底板 3').attachTo='none';assert.equal(timberVolume(d).volume,0);});
+test('moving a plank by a visible seam width removes the seal',()=>{const d=makeTimberBoat();d.parts.find(p=>p.name==='船底板 3').position[2]+=.4;assert.equal(timberVolume(d).volume,0);});
+test('plank-built boat floats from actual enclosure with no primary hull or sealed float',()=>{const d=makeTimberBoat(),s=new SeaTrial(d,calm);advance(s,8);assert.equal(s.groups.length,1);assert.equal(s.columns.length,0);assert.equal(s.broken.size,0);assert.ok(s.metrics.freeboard>1.2);assert.ok(Math.abs(s.metrics.heel)<1);assert.ok(Math.abs(s.metrics.buoyancy/(s.metrics.mass*9.81)-1)<.02);});
+test('a submerged timber breach floods the cavity and repair retains the water mass',()=>{const d=makeTimberBoat(),s=new SeaTrial(d,calm),p=d.parts.find(p=>p.name==='船底板 3');s.hole([0,.05,-.25],.1,p.id);advance(s,8);assert.ok(s.metrics.water>.3);const water=s.metrics.water,mass=s.root.mass;s.repair();advance(s,1);assert.ok(Math.abs(s.metrics.water-water)<1e-6);assert.ok(Math.abs(s.root.mass-mass)<5);});
+test('a timber breach above the sea has no inflow without water head',()=>{const d=makeTimberBoat(),s=new SeaTrial(d,calm),p=d.parts.find(p=>p.name==='右舷板 3');s.hole([0,1.4,1.5],.1,p.id);advance(s,3);assert.equal(s.metrics.water,0);});
+test('breaking away a bottom plank opens its physical cavity on rebuild',()=>{const d=makeTimberBoat(),s=new SeaTrial(d,calm),p=d.parts.find(p=>p.name==='船底板 3');assert.ok(s.cut(p.id));s.step(1/60);assert.ok(s.groups.length>1);assert.equal(s.timber.volume,0);assert.ok(!s.samples.some(p=>p.cavity));});
+test('overtopping an actual plank gunwale adds water without a hole button',()=>{const s=new SeaTrial(makeTimberBoat(),calm);s.root.body.position.y-=2;advance(s,.5);assert.ok(s.metrics.water>.02);});
+test('cargo inside a dry timber cavity receives no fictitious outside-sea buoyancy',()=>{const d=makeTimberBoat(),p=makePart('cargo',[0,.12,0]);p.jointStrength=2000;d.parts.push(p);const s=new SeaTrial(d,calm);s.root.body.position.y-=.6;s.step(1/60);assert.equal(s.metrics.water,0);assert.ok(Math.abs(s.netForces.get(p.id)[1]+partMass(p,d.hull)*9.81)<1e-6);});
+test('the default timber sailboat is a valid joined craft and actually sails in wind',()=>{const d=validateDesign(makeTimberSailer()),s=new SeaTrial(d);advance(s,20);assert.equal(s.groups.length,1);assert.equal(s.broken.size,0);assert.ok(s.metrics.speed>.5);assert.ok(s.metrics.freeboard>.8);assert.equal(s.timber.chambers.length,1);assert.equal(s.metrics.water,0);});

@@ -1,0 +1,147 @@
+import { lessons, lessonProgress } from './lessons.js';
+import { defaultPreferences, normalizePreferences, upscaleChoices } from './preferences.js';
+import {modules} from './module-catalog.js';
+import {trialDepths} from './trial-setup.js';
+
+const field = (name, title, choices) => `<label class="setting-row"><span>${title}</span><select name="${name}">${choices.map(([value, label]) => `<option value="${value}">${label}</option>`).join('')}</select></label>`;
+
+export function installGameMenu(api) {
+  const menu = document.createElement('dialog');
+  menu.className = 'game-menu';
+  menu.setAttribute('aria-labelledby','game-menu-title');
+  document.body.append(menu);
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.id = 'game-menu-open';
+  button.textContent = '菜单';
+  button.setAttribute('aria-label','打开游戏菜单');
+  document.querySelector('.topbar').append(button);
+  button.onclick = () => open();
+  let tab = 'home';
+
+  function settingsContent() {
+    return `<form class="game-settings">
+      <section><h3>画面</h3>
+        ${field('waterEffects','水面特效',[['auto','跟随画质'],['low','流畅 · 轻量波纹'],['standard','标准 · 水线泡沫'],['high','高 · 多尺度波纹与飞沫'],['ultra','极致 · 精细波纹与飞沫']])}
+        ${field('graphics','画质预设',[['auto','自动'],['low','流畅'],['standard','标准'],['high','高'],['ultra','极致']])}
+        ${field('scale','输出分辨率',[['0','跟随画质'],['0.75','75%'],['1','100%'],['1.25','125%'],['1.65','165%'],['2','200%']])}
+        ${field('upscale','FSR 1 超分辨率',upscaleChoices)}
+        <p data-upscale-help>百分比为三维场景相对输出的单边渲染比例。菜单文字保持原有清晰度。</p>
+        <label class="setting-row"><span>WebGPU 时域超分试航（实验）</span><input name="temporalTrial" type="checkbox"></label>
+        <p>自由海试中尝试 FSR 2/3 架构的时域重建，沿用上方档位。实验海面和光影较简化。剖面、教学对照或设备不支持时使用原画面链路。</p>
+        ${field('fps','渲染帧率上限',[['0','跟随预设'],['30','30 帧'],['60','60 帧'],['120','120 帧']])}
+        <details class="setting-details"><summary>光照与材质</summary>
+        ${field('shadow','阴影',[['auto','跟随预设'],['off','关闭'],['low','1024'],['high','2048']])}
+        ${field('ambientOcclusion','环境光遮蔽（SSAO）',[['auto','跟随预设'],['off','关闭'],['standard','标准'],['high','精细']])}
+        ${field('materialDetail','表面材质',[['auto','跟随预设'],['basic','基础'],['hd','高清 + 法线'],['relief','高清 + 法线 + 视差']])}
+        <p>SSAO 加深结构相接处的环境阴影。视差在近距离改变木纹的可见深度。</p>
+        ${field('lighting','水面光线渲染',[['auto','跟随预设'],['standard','标准'],['optical','屏幕空间追踪']])}
+        <p>屏幕空间追踪显示船体倒影、水下折射和随水深变化的吸收效果。</p>
+        ${field('sky','天空光照',[['auto','跟随预设'],['atmosphere','大气散射'],['basic','简洁天空']])}
+        ${field('sun','太阳高度',[['golden','金色斜阳 · 11°'],['morning','晨光 · 25°'],['day','日间 · 48°']])}
+        ${field('skyPanorama','实拍 HDR 天空',[['auto','跟随预设'],['off','关闭'],['on','开启']])}
+        ${field('volumetricClouds','体积云',[['auto','跟随预设'],['off','关闭'],['standard','标准'],['high','精细']])}
+        ${field('volumetricFog','体积雾',[['auto','跟随预设'],['off','关闭'],['on','开启']])}
+        ${field('bloom','高光泛光',[['auto','跟随预设'],['off','关闭'],['on','开启']])}
+        ${field('shafts','太阳光束',[['auto','跟随预设'],['on','开启'],['off','关闭']])}
+        <p>「日照」视角同时取景船体和太阳。桌面高画质和极致画质自动开启光束。</p>
+        <label class="setting-row"><span>海面与材质特效</span><input name="effects" type="checkbox"></label>
+        </details>
+      </section>
+      <section><h3>模拟</h3>
+        ${field('oceanModel','海浪模型',[['classic','常规'],['spectrum','JONSWAP · FFT']])}
+        <div data-fft-settings hidden>
+          ${field('seaFetch','FFT 风区长度',[['3000','3 km · 港外'],['12000','12 km · 近海'],['50000','50 km · 海湾'],['120000','120 km · 开阔海域']])}
+        </div>
+        ${field('seaDepth','下次启航水深',trialDepths)}
+        ${field('waterModel','水物理',[['standard','标准'],['fine','精细']])}
+        <p>FFT 由风速、风向、风区长度与本次水深生成海浪，手动浪幅不可用。海浪模型和水物理即时应用于自由海试；水深在下次启航时采用。教学对照使用固定海况。</p>
+        <details class="setting-details"><summary>计算频率与试航速度</summary>
+        ${field('physicsHz','物理计算频率',[['30','30 次／模拟秒'],['60','60 次／模拟秒'],['120','120 次／模拟秒']])}
+        ${field('maxSteps','每帧最多补算步数',[['6','6 步'],['12','12 步'],['24','24 步']])}
+        ${field('speed','默认试航速度',[['0.5','0.5×'],['1','1×'],['2','2×'],['4','4×']])}
+        <p>下次自由试航时采用。设备来不及补算时，模拟时间可能慢于现实时间。</p></details>
+        <button type="button" data-menu-action="reset">恢复默认值</button>
+      </section></form>`;
+  }
+
+  function homeContent() {
+    const done = lessonProgress();
+    return `<div class="game-menu-intro"><div class="menu-hero-copy">
+      <p class="menu-port">泉州 · 刺桐港</p><h2 id="game-menu-title">海丝造船坊</h2>
+      <p>逐板造船，检查船壳，出海试航。</p>
+      <div class="game-menu-actions"><button class="menu-primary" type="button" data-menu-action="resume">${api.inTrial?.() ? '返回试航' : api.lesson ? '继续当前任务' : '进入自由船坞'}</button>
+      ${api.lesson ? '<a href="./?play=1">返回自由船坞</a>' : '<button type="button" data-menu-action="blueprints">打开蓝图库</button>'}</div></div></div>
+      <a class="navigation-entry" href="./navigation.html"><strong>海丝航海 · 看图寻港 ↗</strong><span>用海图、罗盘与航海日志，驶向视距外的港口。</span></a>
+      <a class="navigation-entry" href="./cargo.html"><strong>泰兴号 · 海丝货物馆 ↗</strong><span>旋转观察青花碗、盘、茶碗、单色釉碟和带盖盒，了解货物背后的贸易。</span></a>
+      <a class="navigation-entry" href="./harbor.html"><strong>刺桐港 · 造船工具与器械 ↗</strong><span>走进独立船场，观察放样、开料、接合、艌缝与吊装工具。</span></a>
+      <a class="navigation-entry" href="./home.html"><strong>学习中心 · 查看全部内容 ↗</strong><span>查找模块、最近打开与学习进度。</span></a>
+      <details class="menu-workbenches"><summary>建造工作台与试验记录</summary><div class="workbench-links">${modules.filter(item=>['build','research'].includes(item.group)).map(item=>`<a href="${item.href}"><b>${item.title}</b><span>${item.summary}</span></a>`).join('')}</div></details>
+      <div class="menu-lessons"><h3>造船教学 <span>${done.length} / ${lessons.length}</span></h3>
+        ${lessons.map(chapter => `<a href="?lesson=${chapter.id}" class="menu-lesson-card">
+          <img src="./game/art/lesson-${chapter.id}.webp" alt="" width="480" height="320">
+          <div class="menu-lesson-copy"><span>${chapter.topic}${done.includes(chapter.id) ? ' · 已完成' : ''}</span><strong>${chapter.title}</strong><p>${chapter.summary}</p></div>
+        </a>`).join('')}
+      </div><details class="menu-credits"><summary>第三方组件许可</summary>
+       <p><a href="./vendor/THREE-LICENSE.txt" target="_blank" rel="noopener noreferrer">Three.js</a>
+       · <a href="./vendor/CANNON-LICENSE.txt" target="_blank" rel="noopener noreferrer">cannon-es</a>
+       · <a href="./vendor/FSR1-LICENSE.txt" target="_blank" rel="noopener noreferrer">FSR 1</a></p>
+      </details>`;
+  }
+
+  function render() {
+    menu.dataset.page=tab;
+    menu.innerHTML = `<div class="game-menu-tabs"><button type="button" data-menu-tab="home" aria-pressed="${tab === 'home'}">主菜单</button>
+      <button type="button" data-menu-tab="settings" aria-pressed="${tab === 'settings'}">设置</button><button type="button" data-menu-action="resume" class="menu-close" aria-label="关闭菜单">×</button></div>
+      ${tab === 'home' ? homeContent() : `<h2 id="game-menu-title">画面与模拟</h2>${settingsContent()}`}`;
+    const form = menu.querySelector('form');
+    if (!form) return;
+    const fftSettings=form.querySelector('[data-fft-settings]');
+    for (const [name, value] of Object.entries(api.settings())) {
+      const input = form.elements.namedItem(name);
+      if (input.type === 'checkbox') input.checked = value;
+      else input.value = String(value);
+    }
+    const updateUpscaleStatus=()=>{
+      const supported=api.upscaleSupported();
+      form.elements.upscale.disabled=!supported&&!navigator.gpu;
+      form.elements.temporalTrial.disabled=!navigator.gpu;
+      if(!supported)form.querySelector('[data-upscale-help]').textContent='当前图形设备使用原始画面。FSR 1 需要支持浮点颜色缓冲的 WebGL 2。';
+    };
+    updateUpscaleStatus();
+    fftSettings.hidden=api.settings().oceanModel!=='spectrum';
+    form.onchange = ({target}) => {
+      const previous = api.settings();
+      const value = target.type === 'checkbox' ? target.checked : typeof previous[target.name] === 'number' ? Number(target.value) : target.value;
+      const next=normalizePreferences({ ...previous, [target.name]: value });
+      fftSettings.hidden=next.oceanModel!=='spectrum';
+      api.apply(next);
+      updateUpscaleStatus();
+    };
+  }
+  function open() {
+    tab = 'home';
+    render();
+    api.beforeOpen();
+    menu.showModal();
+  }
+  menu.addEventListener('close',()=>api.afterClose?.());
+  menu.addEventListener('click', event => {
+    const page = event.target.closest('[data-menu-tab]');
+    if (page) {
+      tab = page.dataset.menuTab;
+      render();
+      menu.querySelector(`[data-menu-tab="${tab}"]`).focus();
+      return;
+    }
+    const action = event.target.closest('[data-menu-action]')?.dataset.menuAction;
+    if (action === 'reset') {
+      api.apply({ ...defaultPreferences });
+      render();
+      menu.querySelector('[data-menu-action="reset"]').focus();
+    }
+    if (action === 'resume') menu.close();
+    if (action === 'blueprints') { menu.close(); api.blueprints(); }
+  });
+  return { open };
+}

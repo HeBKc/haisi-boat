@@ -1,0 +1,30 @@
+[
+  {
+    "density": 110,
+    "length": 6,
+    "width": 1.6,
+    "height": 1.5,
+    "massKg": 1584,
+    "expectedM3": 1.5453658536585366,
+    "simulatedM3": 1.5453658533524122,
+    "errorM3": -3.061244591151535e-10,
+    "expectedDraftM": 0.16097560975609754,
+    "simulatedDraftM": 0.1609756097225049,
+    "heelDeg": -9.517921087533875e-15,
+    "trimDeg": 2.8547021629561873e-16
+  },
+  {
+    "density": 300,
+    "length": 6,
+    "width": 1.6,
+    "height": 1.5,
+    "massKg": 4320,
+    "expectedM3": 4.214634146341464,
+    "simulatedM3": 4.214634146498412,
+    "errorM3": 1.5694823218836973e-10,
+    "expectedDraftM": 0.4390243902439024,
+    "simulatedDraftM": 0.43902439026083023,
+    "heelDeg": -2.0902866321953897e-15,
+    "trimDeg": -3.3319609838400195e-16
+  }
+]

@@ -1,0 +1,185 @@
+{
+  "format": "haisi-sandbox",
+  "version": 2,
+  "id": "550f107a-bea6-46e1-9346-b6d1adb63db3",
+  "name": "木作 · 接合练习台",
+  "hull": {
+    "enabled": false,
+    "length": 24,
+    "thickness": 0.14,
+    "density": 620,
+    "color": "#71492e",
+    "deck": true,
+    "stations": [
+      {
+        "id": "85f4ec47-271b-4ed1-b7b0-66d85ee92a5e",
+        "u": 0,
+        "width": 0.25,
+        "keel": 1.3,
+        "sheer": 4.1,
+        "flare": 0.65
+      },
+      {
+        "id": "090dbc4c-b029-4523-b88f-1dd55a539960",
+        "u": 0.12,
+        "width": 4.1,
+        "keel": 0.25,
+        "sheer": 3.4,
+        "flare": 0.63
+      },
+      {
+        "id": "89d7b5b2-0eaf-4bd6-96f2-e93042b55852",
+        "u": 0.3,
+        "width": 6.5,
+        "keel": 0,
+        "sheer": 3.05,
+        "flare": 0.58
+      },
+      {
+        "id": "4286e100-d258-472d-b567-1dd33980a4b0",
+        "u": 0.5,
+        "width": 7,
+        "keel": 0,
+        "sheer": 3,
+        "flare": 0.58
+      },
+      {
+        "id": "9b4ea544-cc9d-4e28-aff2-fc8f32fcea44",
+        "u": 0.72,
+        "width": 5.9,
+        "keel": 0.12,
+        "sheer": 3.15,
+        "flare": 0.65
+      },
+      {
+        "id": "d02df985-840f-4011-8c8d-3613b8a27a3e",
+        "u": 0.9,
+        "width": 2.8,
+        "keel": 0.7,
+        "sheer": 3.7,
+        "flare": 0.75
+      },
+      {
+        "id": "748ae4f0-5dda-40cd-b9ff-af8d54254dbd",
+        "u": 1,
+        "width": 0.18,
+        "keel": 2,
+        "sheer": 4.8,
+        "flare": 0.8
+      }
+    ]
+  },
+  "parts": [
+    {
+      "id": "52d7e73c-c7c0-4f99-ac5b-49fd93715eae",
+      "type": "beam",
+      "name": "龙骨前段",
+      "position": [
+        -4,
+        0,
+        2
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        2,
+        2
+      ],
+      "density": 620,
+      "attachTo": "auto",
+      "jointStrength": 250,
+      "color": "#885d39"
+    },
+    {
+      "id": "a59a8714-194f-42ad-9d4d-033deab4f0a7",
+      "type": "beam",
+      "name": "龙骨后段",
+      "position": [
+        0,
+        0,
+        2
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        2,
+        2
+      ],
+      "density": 620,
+      "attachTo": "auto",
+      "jointStrength": 250,
+      "color": "#885d39"
+    },
+    {
+      "id": "07e87a2d-4721-493c-ad37-3a70a7b89b5c",
+      "type": "panel",
+      "name": "横铺木板",
+      "position": [
+        0.31208700574727327,
+        0.4799999999999999,
+        1.9828077785836637
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "density": 600,
+      "attachTo": "auto",
+      "jointStrength": 250,
+      "color": "#885d39"
+    }
+  ],
+  "bondMode": true,
+  "bonds": [
+    {
+      "id": "6fb47d66-040d-4e5f-afd1-c82eab85ea90",
+      "a": "52d7e73c-c7c0-4f99-ac5b-49fd93715eae",
+      "b": "a59a8714-194f-42ad-9d4d-033deab4f0a7",
+      "type": "glue",
+      "anchorA": [
+        2,
+        0.12,
+        0
+      ],
+      "anchorB": [
+        -2,
+        0.12,
+        0
+      ],
+      "area": 0.23039999999999997,
+      "strength": 276.47999999999996
+    },
+    {
+      "id": "6c169dbe-7278-47e9-a234-c9cba9b74dd6",
+      "a": "07e87a2d-4721-493c-ad37-3a70a7b89b5c",
+      "b": "a59a8714-194f-42ad-9d4d-033deab4f0a7",
+      "type": "peg",
+      "anchorA": [
+        5.551115123125783e-17,
+        0,
+        0.01719222141633625
+      ],
+      "anchorB": [
+        0.3120870057472733,
+        0.24,
+        0
+      ],
+      "area": 1.4400000000000006,
+      "strength": 3600.0000000000014
+    }
+  ]
+}

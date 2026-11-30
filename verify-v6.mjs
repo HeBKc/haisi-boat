@@ -1,0 +1,11 @@
+import fs from 'node:fs';
+import assert from 'node:assert/strict';
+import {makeJoineryBoat} from './game/starters.js';
+import {validateDesign,partMass} from './game/design.js';
+import {inspectSeams} from './game/seams.js';
+import {SeaTrial} from './game/simulation.js';
+const d=validateDesign(makeJoineryBoat()),check=inspectSeams(d),trial=new SeaTrial(d,{wind:9,windAngle:120,wave:.25});
+for(let i=0;i<600;i++)trial.step(1/60);
+assert.equal(check.leaks.length,0);assert.equal(trial.groups.length,1);assert.equal(trial.broken.size,0);assert.ok(trial.metrics.speed>0);assert.equal(trial.seamHoles.length,0);
+const repaired=validateDesign(JSON.parse(fs.readFileSync('examples/repaired-bottom-seam.json','utf8'))),patch=repaired.parts.find(p=>p.type==='patch');assert.equal(inspectSeams(repaired).leaks.length,0);
+const report=JSON.parse(fs.readFileSync('docs/validation-joinery-v6.json','utf8'));report.entryValidation={parts:d.parts.length,joints:d.bonds.length,seconds:trial.time,bodies:trial.groups.length,broken:trial.broken.size,speedKnots:trial.metrics.speed,waterM3:trial.metrics.water,enclosedVolumeM3:check.actual.volume};report.browserObserved.exportedPatchMassKg=partMass(patch,repaired.hull);fs.writeFileSync('docs/validation-joinery-v6.json',JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify(report.entryValidation));

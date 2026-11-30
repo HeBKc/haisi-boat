@@ -1,0 +1,23 @@
+局部教学海图岸线
+
+源数据：Natural Earth physical land v5.1.1, 1:10m（比例尺1:1000万）。
+https://www.naturalearthdata.com/downloads/10m-physical-vectors/10m-land/
+下载：https://naciscdn.org/naturalearth/10m/physical/ne_10m_land.zip
+许可：Public domain（公有领域）
+https://www.naturalearthdata.com/about/terms-of-use/
+
+坐标：WGS84 经度/纬度。范围118.25°E–120.75°E，22.9°N–25.4°N。
+release/fetch_chart.py 从官方压缩包提取物理陆地多边形，裁切到上述范围，
+坐标保留6位小数，不引入国家代码、国界、行政界线或独立国家分类。
+转换结果含36个环、857个顶点。输入文件SHA256写入navigation-coast.json。
+坐标小数位数不是原始测量精度，源岸线经过小比例尺制图概化，不能用于
+判断小岛礁、港池或安全航道，不代表宋元历史岸线。
+
+本图仅表示泉州外海至澎湖周边这一局部范围；大陆、台湾岛、澎湖列岛
+均按中国地理区域标注，陆地同色，不表示政治边界，不替代中国全图。
+标注及表达核对参考自然资源部《公开地图内容表示规范》（2023）：
+https://www.mfa.gov.cn/web/wjb_673085/zzjg_673183/bjhysws_674671/bhflfg/dtdmxgfl/202303/P020230313585504979937.pdf
+
+这是使用公开数据制作的教学图，没有审图号，不宣称为已审核的标准地图，
+也不是正式海图或实际航海服务。公开发行时应根据最终使用范围进行地图
+内容审核；本说明不是对地图内容正确性或审核结果的替代。

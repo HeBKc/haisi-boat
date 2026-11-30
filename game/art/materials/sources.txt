@@ -1,0 +1,20 @@
+高清木材与帆布材质
+
+木材与帆布底图由内置 ImageGen 生成，原图均为 1254 × 1254。颜色贴图经过边缘周期化和色彩校准。法线、粗糙度和高度从同一张底图推导，三张贴图使用同一套 UV。法线使用 OpenGL +Y 约定。surface WebP 的 R 通道为高度，G 通道为粗糙度。高度为从纹理推导的估计值。
+
+木材生成提示词
+Use case: photorealistic-natural. Asset type: square repeatable PBR base-color texture for a close-up 3D historical wooden ship. Flat straight-on orthographic macro scan of one continuous broad board of fine-grained aged warm reddish-brown shipbuilding hardwood. Mostly long fine horizontal wood fibers running from left edge to right edge, moderately irregular growth rings, a few subtle tight pin knots, subtle open pores and fine scratches parallel to the grain. Balanced muted medium honey brown with a little natural color variation and no directional gradients. Uniform diffuse cross-polarized studio lighting appropriate for physically based rendering albedo, no shadows, highlights, shine, AO, specular, board edge, seams or split into planks. The texture fully fills all four edges. Crisp natural high-frequency detail. Seamless repeating tile in both directions. No other objects, scale indicator, words, borders, or framing. One square source texture, not a contact sheet or demonstration render.
+
+帆布生成提示词
+Use case: photorealistic-natural. Asset type: seamless square diffuse albedo texture for a historical 3D ship sail. Directly overhead macro texture capture of one continuous flat panel of undyed tightly woven ramie canvas, naturally warm oatmeal beige. Fine irregular interlaced warp and weft threads with a readable plain weave at close range. Full bleed weave from edge to edge, no seams, stitches, hems, folds, holes, text, insignia or streaks. Neutral diffuse cross-polarized lighting, no shadows from folds, shine, directional lighting or strong baked AO. Slight warm-neutral variation only. Uniform microstructure density, files intended to tile repeatedly across a physically based sail shader. No framing and no objects. One single square texture.
+
+
+木材法线生成试样
+Use case: photorealistic-natural. Edit target: the supplied square scan of historical hardwood. Produce a single exact registered tangent-space OpenGL normal map (+Y) of this same surface for a physically based game shader. Keep the original framing, scale, all fine grain, and the exact centers and shapes of each knot and fiber at the same pixel positions. No new knots, no realignment, rotation, tilt, or crop. Flat regions are RGB 128,128,255. Perturb red and green only where the existing surface slopes, use a consistently positive near-blue Z component. Very shallow natural grain microrelief and restrained slopes. Remove all brown color and lighting from the input. A uniform blue-violet data texture only, square, no shadows, borders, labels, extra panels or arrows, tileable.
+
+法线试样保留了主要木结，但微细纤维的法线梯度与底图推导的高度梯度在同一像素位置的相关性较低。实际交付使用同源计算的法线，使法线与视差位移同步。
+刺桐港船场使用三套由 OpenAI ImageGen 生成的无光照表面底图：粗锯木材、湿潮滩泥和带氧化的锻铁。
+底图经过边缘融合处理，并派生切线空间法线和粗糙度贴图，三维材质由浏览器实时照明。
+文件命名：citong-timber-*、citong-silt-*、citong-iron-*。麻布和麻纤维复用 canvas 系列。
+
+锻工原始 GLB 由用户从 ImageGen 参考图生成并提供。展场版保留原始 UV、法线和 PBR 材质，几何使用 glTF Transform 与 meshoptimizer 处理，贴图从 4K 缩至 2K。

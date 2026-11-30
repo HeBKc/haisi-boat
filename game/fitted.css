@@ -1,0 +1,14 @@
+#open-fitted { color: #e8c18a; }
+.fitted-inspector { border: 1px solid #a4c0a74a; border-radius: 6px; padding: 12px; background: linear-gradient(145deg,#29483d8f,#182e2980); }
+.fitted-inspector h3 { color: #e2c392; }
+.fitted-inspector #fit-position { width: 100%; }
+.fit-tools { display: grid; grid-template-columns: 1fr auto; gap: 6px; margin: 10px 0; }
+.fit-tools button { border: 1px solid #b4c4a537; border-radius: 4px; min-height: 33px; padding: 6px 8px; font-size: 10px; }
+.fit-summary { color: #d7c39c; font: 12px ui-monospace,monospace; line-height: 1.7; }
+.fit-summary.fit-error { color: #f3aa89; font-size: 11px; }
+.fitted-inspector #fit-apply { width: 100%; color: #253228; background: #d5b77f; border-radius: 4px; }
+.mobile-layout .fit-tools button { min-height: 40px; font-size: 11px; }
+.mobile-layout .fitted-inspector #fit-position { height: 32px; }
+.mobile-layout .fitted-inspector { padding: 10px; }
+.preflight-spaces button { border: 1px solid #b7c39944; border-radius: 4px; float: right; min-height: 27px; padding: 3px 8px; }
+.mobile-layout .preflight-spaces button { min-height: 40px; }

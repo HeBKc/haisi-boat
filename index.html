@@ -1,0 +1,34 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#172322"><title>海丝造船坊 · 造船教学与自由船坞</title><link rel="icon" href="./favicon.svg"><link rel="stylesheet" href="./game/style.css"><link rel="stylesheet" href="./game/construction.css"><link rel="stylesheet" href="./game/mobile.css"><link rel="stylesheet" href="./game/loft.css"><link rel="stylesheet" href="./game/sail.css"><link rel="stylesheet" href="./game/fitted.css"><link rel="stylesheet" href="./game/menu.css"><link rel="stylesheet" href="./game/shipyard-ui.css"><script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script></head><body>
+<div id="world" aria-label="船坞三维编辑区域"></div>
+<header class="topbar"><a class="brand" href="./"><svg viewBox="0 0 36 36"><path d="M4 25h29l-5 7H10ZM16 3v19H5Zm4 4 12 15H20Z"/></svg><span>海丝造船坊</span></a><div class="project"><input id="design-name" aria-label="蓝图名称" value="刺桐 · 远航号" maxlength="40"><span id="save-state">本机自动保存</span></div><div class="mode-tabs"><button class="active" id="mode-build">船坞建造</button><button id="mode-sail">海上试航</button></div><div class="project-actions"><button id="blueprints" title="新建、载入与导入蓝图">▤ <span>蓝图</span></button><button id="save-design" title="保存蓝图">▧ <span>保存</span></button><button id="export-design" title="导出 JSON 蓝图">↗ <span>导出</span></button><button id="help" title="操作指南">?</button></div></header>
+<aside class="left-panel" id="left-panel"><div id="build-palette">
+  <div class="workbench-tabs" aria-label="建造面板">
+    <button type="button" data-workbench="parts" aria-pressed="true" aria-controls="workbench-parts">部件库</button>
+    <button type="button" data-workbench="structure" aria-pressed="false" aria-controls="workbench-structure">船体结构 <b id="part-count">0</b></button>
+  </div>
+  <section id="workbench-parts" aria-label="部件库">
+    <div class="categories" id="categories"></div><div class="part-palette" id="part-palette"></div>
+  </section>
+  <section id="workbench-structure" aria-label="船体结构" hidden>
+    <div class="parts-heading"><button id="select-hull">查看船体参数 ↗</button></div>
+    <label class="structure-search"><input id="part-search" type="search" aria-label="按名称查找构件" placeholder="按名称查找构件" autocomplete="off"><span id="part-search-status" role="status" hidden></span></label>
+    <div id="part-tree" class="part-tree"></div>
+  </section>
+</div><div id="sail-controls" hidden></div><div class="side-bottom"><span class="status-dot"></span><span id="side-status">可编辑 · 本地计算</span><button id="settings-open" aria-label="模型与计算说明">ⓘ</button></div></aside>
+<div class="editor-tools" id="editor-tools"><div class="tool-group"><button data-tool="translate" class="active" title="移动 (G)">✥ <small>移动</small></button><button data-tool="rotate" title="旋转 (R)">⟳ <small>旋转</small></button><button data-tool="scale" title="缩放 (S)">⤢ <small>缩放</small></button></div><div class="tool-separator"></div><button id="shape-mode" title="拖动船型截面">◇ <small>船型</small></button><button id="snap-mode" class="active" title="0.25 m 网格吸附">▦ <small>吸附</small></button><button id="mirror-mode" title="沿船体中线镜像放置">◫ <small>镜像</small></button><div class="tool-separator"></div><button id="undo" title="撤销 (Ctrl+Z)">↶</button><button id="redo" title="重做 (Ctrl+Y)">↷</button></div>
+<div class="view-tools"><button data-camera="perspective" class="active" title="透视视角">3D</button><button data-camera="top" title="俯视">俯</button><button data-camera="side" title="侧视">侧</button><button data-camera="front" title="正视">正</button><button data-camera="sun" title="同时观察太阳和船体">日照</button><i></i><button id="cutaway" title="剖开右舷与甲板">剖面</button><button id="cg-toggle" title="显示总重心">重心</button><button id="focus" title="聚焦选中部件 (F)">⌖</button></div>
+<div class="location-card"><span id="location-title">刺桐港外 · 造船船坞</span><small id="location-subtitle"></small></div>
+<div class="placement-hint" id="placement-hint" hidden><b id="placement-title"></b><span></span><button id="cancel-place">取消 ×</button></div>
+<section class="build-placement" id="build-placement" aria-label="放置构件" hidden>
+  <div class="build-placement-copy"><b id="build-placement-title"></b><span id="build-placement-status" aria-live="polite"></span></div>
+  <div class="build-placement-actions">
+    <button type="button" id="repeat-placement" aria-pressed="false">连续放置</button>
+    <button type="button" id="confirm-placement" disabled hidden>确认放置</button>
+    <button type="button" id="cancel-build-placement">取消</button>
+  </div>
+</section>
+<aside class="inspector" id="inspector"><div class="inspector-heading"><span class="build-panel-label">构件参数</span><span class="trial-panel-label">船体状态</span></div><div id="inspector-content"></div></aside>
+<div class="sea-hud" id="sea-hud" hidden><div><small>航速</small><strong id="hud-speed">0.0</strong><em>kn</em></div><i></i><div><small>航向</small><strong id="hud-heading">000</strong><em>°</em></div><i></i><div><small>已航行</small><strong id="hud-distance">0</strong><em>m</em></div></div>
+<div class="bottom-center"><div class="interaction-hint" id="interaction-hint"><span>左键拖动 旋转</span><span>右键 平移</span><span>滚轮 缩放</span><span>F 聚焦</span></div><button class="launch-button" id="launch"><span>开始试航 ↗</span></button><div id="trial-actions" hidden><button id="return-dock">← 返回船坞</button><button id="pause-trial">Ⅱ 暂停</button><button id="damage-tool">⊗ 制造破损</button><button id="repair">修补破口</button><button id="export-trial">导出航行记录 ↓</button></div></div>
+<footer class="statusbar"><span class="engine-label"><i></i> 船坞 <em>v0.13</em></span><div class="status-metrics"><span>总质量 <b id="stat-mass">—</b></span><span>静水吃水 <b id="stat-draft">—</b></span><span>初稳性 GM <b id="stat-gm">—</b></span><span>帆面积 <b id="stat-sail">—</b></span></div><span id="coordinate-info">X 艏艉 · Y 高度 · Z 左右舷</span></footer>
+<dialog id="dialog"><button id="close-dialog" aria-label="关闭">×</button><div id="dialog-content"></div></dialog><div id="notice" role="status" aria-live="polite"></div><div id="loading"><svg viewBox="0 0 36 36"><path d="M4 25h29l-5 7H10ZM16 3v19H5Zm4 4 12 15H20Z"/></svg><h2>海丝造船坊</h2><p>正在打开船坞…</p></div><input type="file" accept="application/json,.json" id="import-file" hidden><script type="module" src="./game/app.js"></script></body></html>

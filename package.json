@@ -1,0 +1,13 @@
+{
+  "name": "haisi-boat-workshop",
+  "version": "0.13.0",
+  "private": true,
+  "type": "module",
+  "description": "海丝造船坊：逐板木作、几何水密检查、多刚体结构与实时海试",
+  "scripts": {
+    "start": "node server.mjs",
+    "dev": "node server.mjs",
+    "dev:lan": "node server.mjs --lan",
+    "test": "node --test tests/*.test.mjs"
+  }
+}

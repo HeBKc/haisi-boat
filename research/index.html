@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>舱壁与进水 · 海丝造船坊</title>
+  <link rel="stylesheet" href="./lesson.css">
+</head>
+<body>
+  <main>
+    <header><p><a href="../home.html">← 返回学习中心</a></p>
+      <p class="eyebrow">海丝造船坊 · 教学预试</p>
+      <h1>舱壁与进水</h1>
+      <p>泉州湾南宋海船的十二道隔舱板把船内空间分成十三个舱。<a href="https://wlt.fujian.gov.cn/hdjl/wdxd/202502/t20250221_6766714.htm">考古记录</a></p>
+      <p>考古测绘记录了近龙骨的舱壁流水孔。下方用双舱教学模型比较两种设定的连通状态与进水范围。外板破口、连通口尺寸和试验时长均为教学设定。<a href="https://museum.wa.gov.au/maritime-archaeology-db/sites/default/files/no._237_china_1997_report.pdf">测绘报告 · 第 45 页</a></p>
+    </header>
+    <section aria-labelledby="observe">
+      <h2 id="observe">改变舱壁的连通状态</h2>
+      <p>先猜一猜水会到哪一舱，再依次播放两个条件。船体、外板破损和试验时长相同。</p>
+      <div class="actions" role="group" aria-label="试验条件">
+        <button id="sealed" type="button" disabled aria-pressed="false">舱壁密封</button>
+        <button id="connected" type="button" disabled aria-pressed="false">舱壁连通</button>
+        <button id="pause" type="button" disabled>暂停</button>
+      </div>
+      <p id="status" role="status">正在载入试验记录…</p>
+      <div class="cutaway" aria-hidden="true">
+        <div class="chamber"><div class="water" id="water-a"></div><span>破损舱</span></div>
+        <div class="wall" id="wall"></div>
+        <div class="chamber"><div class="water" id="water-b"></div><span>相邻舱</span></div>
+        <i class="breach"></i>
+      </div>
+      <p class="caption">示意剖面。蓝色高度按记录水量比例绘制。</p>
+      <label class="timeline" for="time">试验时间 <output id="second" for="time">0 秒</output></label>
+      <input id="time" type="range" min="0" max="16" step="1" value="0" disabled>
+      <table>
+        <caption>同一时刻各舱积水量（升）</caption>
+        <thead><tr><th scope="col">条件</th><th scope="col">破损舱</th><th scope="col">相邻舱</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">舱壁密封</th><td id="sealed-a">—</td><td id="sealed-b">—</td></tr>
+          <tr><th scope="row">舱壁连通</th><td id="connected-a">—</td><td id="connected-b">—</td></tr>
+        </tbody>
+      </table>
+      <p id="deduce" hidden>海水先从破口进入破损舱。若舱壁密封，舱间水路被阻断；若通道打开，水会在有水位差时流向相邻舱。</p>
+    </section>
+    <p class="caption">画面回放海丝造船坊模拟引擎的固定蓝图试验记录。<a href="../?workshop=interior" target="_blank" rel="noopener">打开三维样船</a></p>
+  </main>
+  <script type="module" src="./lesson.js"></script>
+<script type="module" src="../game/module-history.js"></script></body>
+</html>

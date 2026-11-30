@@ -1,0 +1,178 @@
+.topbar #game-menu-open {
+  flex: none;
+  min-height: 36px;
+  padding: 0 15px;
+  border: 1px solid #d8b87555;
+  border-radius: 8px;
+  color: #f0d9a7;
+  background: #d8b87511;
+}
+.topbar #game-menu-open:hover { background: #d8b87529; }
+.mobile-layout .topbar #game-menu-open {
+  min-width: var(--mobile-size);
+  min-height: var(--mobile-size);
+  padding: 0 7px;
+}
+
+dialog.game-menu {
+  width: min(880px, calc(100% - 36px));
+  max-height: calc(100dvh - 36px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  margin: auto;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: clamp(20px, 4vw, 44px);
+  border: 1px solid #b1c7b83f;
+  border-radius: 22px;
+  background: radial-gradient(ellipse at top right, #415d4e 0, #283e37 35%, #172a27 75%);
+  color: #f2f3e9;
+  box-shadow: 0 30px 100px #030c0b88;
+  font-size: 14px;
+  scrollbar-width: thin;
+  scrollbar-color: #7b9382 transparent;
+}
+dialog.game-menu::backdrop { background: #0d1918a8; backdrop-filter: blur(8px); }
+.game-menu-tabs { display: flex; gap: 8px; margin-bottom: clamp(23px, 4vw, 40px); }
+.game-menu button, .game-menu-actions a, .lesson-actions :is(button,a) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 7px 13px;
+  border: 1px solid #c4d4c63b;
+  border-radius: 9px;
+  background: #ffffff0a;
+  color: #edf2e6;
+  text-decoration: none;
+}
+.game-menu button:hover, .game-menu-actions a:hover, .lesson-actions :is(button,a):hover {
+  background: #d8b87522;
+  border-color: #d8b87580;
+}
+.game-menu-tabs [aria-pressed="true"] { background: #d8b87527; color: #f9deaa; border-color: #d8b87577; }
+.game-menu-tabs .menu-close { margin-left: auto; width: 44px; padding: 0; font-size: 25px; }
+.game-menu h2 { margin: 0 0 9px; color: #f7f5e8; font-weight: 600; letter-spacing: .025em; }
+.game-menu-intro h2 { font-size: clamp(30px, 6vw, 58px); }
+.game-menu-intro p { margin: 0 0 18px; color: #c5d4ca; }
+.game-menu-actions { display: flex; align-items: stretch; flex-wrap: wrap; gap: 9px; }
+.game-menu-actions .menu-primary, .lesson-actions a {
+  color: #202a20;
+  background: #e7c88f;
+  border-color: #efcf96;
+  font-weight: 650;
+}
+.game-menu-actions .menu-primary:hover, .lesson-actions a:hover {
+  background: #f6d9a2;
+  color: #202a20;
+}
+.lesson-actions .lesson-study { color: #edf2e6; background: #ffffff0a; border-color: #c4d4c63b; }
+.lesson-actions .lesson-study:hover { color: #edf2e6; background: #d8b87522; }
+.menu-lessons {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 32px;
+}
+.menu-lessons h3 { display: flex; align-items: center; justify-content: space-between; grid-column: 1/-1; margin: 0 0 2px; }
+.menu-lessons h3 span { font-weight: 400; color: #c2d2c7; font-variant-numeric: tabular-nums; }
+.menu-lessons a {
+  display: block;
+  padding: 15px;
+  border: 1px solid #b6c8b632;
+  border-radius: 12px;
+  background: #0d231f64;
+  color: #f3f2e8;
+  text-decoration: none;
+  transition: background .15s, border-color .15s;
+}
+.menu-lessons a:hover { background: #3a5548; border-color: #d8b8757b; }
+.menu-lessons a span { display: block; margin-bottom: 7px; color: #e6c78c; font-size: 12px; }
+.menu-lessons a strong { font-size: 16px; }
+.menu-lessons a p, .game-settings p { margin: 7px 0 0; color: #becfc4; font-size: 12px; line-height: 1.6; }
+.game-settings {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 20px;
+}
+.game-settings section { padding: 15px; border-radius: 12px; border: 1px solid #c7d8c534; background: #13272288; }
+.game-settings h3 { margin: 0 0 8px; font-size: 16px; color: #f1f4e8; }
+.setting-row { display: flex; align-items: center; justify-content: space-between; min-height: 50px; gap: 8px; padding: 4px 0; border-bottom: 1px solid #d6e2d21e; }
+.setting-row select { max-width: 57%; min-height: 40px; border-radius: 7px; text-overflow: ellipsis; font-size: 13px; }
+.setting-row input[type="checkbox"] { width: 21px; height: 21px; }
+.game-settings button { margin-top: 12px; }
+:is(.game-menu,.lesson-hud) a:focus-visible, .lesson-hud summary:focus-visible { outline: 2px solid #f3d697; outline-offset: 3px; }
+
+.lesson-hud {
+  position: fixed;
+  top: 164px;
+  left: 264px;
+  z-index: 12;
+  width: min(320px, calc(100vw - 540px));
+  max-height: calc(100dvh - 222px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid #b5cfbb60;
+  border-radius: 12px;
+  color: #f0f3e8;
+  background: #172d28f0;
+  box-shadow: 0 6px 24px #05110f40;
+  font-size: 13px;
+}
+.lesson-hud summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  color: #f7dda9;
+  font-weight: 600;
+  cursor: pointer;
+}
+.lesson-hud summary::-webkit-details-marker { display: none; }
+.lesson-hud summary::after { content: '＋'; opacity: .8; }
+.lesson-hud[open] summary::after { content: '−'; }
+.lesson-hud summary small { margin-left: auto; white-space: nowrap; color: #c2d7c6; font-weight: 400; }
+.lesson-body { padding: 12px; border-top: 1px solid #c4d6bf30; }
+.lesson-body h2 { margin: 0 0 6px; color: #f6f4e8; font-size: 16px; }
+.lesson-body p { margin: 0 0 8px; line-height: 1.6; }
+.lesson-feedback { color: #f1d7a4; }
+.lesson-panel-tip { padding: 8px 10px; border-left: 2px solid #d8b875; color: #f1d7a4; background: #d8b87513; line-height: 1.6; }
+.lesson-actions { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 7px; }
+.lesson-actions button { text-align: left; min-height: 38px; }
+.lesson-restart { display: inline-block; margin-top: 9px; padding: 4px 0; color: #c2d7c6; text-underline-offset: 3px; }
+.lesson-observation { display: grid; align-items: center; grid-template-columns: 1fr auto; gap: 5px 8px; width: 100%; }
+.lesson-observation progress { accent-color: #e5bd7a; width: 100%; }
+.lesson-observation p, .lesson-observation button { grid-column: 1/-1; margin: 0; }
+.lesson-results { width: 100%; border-collapse: collapse; margin-bottom: 8px; font-variant-numeric: tabular-nums; }
+.lesson-results :is(th,td) { text-align: left; padding: 4px; border-bottom: 1px solid #d6e2d22e; }
+.lesson-results thead th { color: #b7cebf; }
+body[data-lesson] :is(.location-card,.mode-tabs,#launch,#save-design,#blueprints,#preflight-demo) { display: none !important; }
+body[data-lesson="flood"] :is(.left-panel,.inspector,.editor-tools,.view-tools,#trial-actions,.sea-hud,.mobile-helm,.mobile-rail,#mobile-panels-toggle,#mobile-project-toggle,.mission) {
+  display: none !important;
+}
+body[data-lesson="flood"] .lesson-hud { left: 16px; top: 80px; max-height: calc(100dvh - 135px); }
+
+@media (min-width: 1550px) { .lesson-hud { left: 288px; } }
+@media (max-width: 1180px) { .lesson-hud { left: 232px; width: min(310px, calc(100vw - 475px)); } }
+@media (max-width: 850px) { .lesson-hud { left: 194px; top: 152px; width: min(305px, calc(100vw - 416px)); } }
+.mobile-layout .lesson-hud {
+  top: calc(var(--mobile-top) + var(--mobile-size) + 6px);
+  right: var(--mobile-right);
+  left: auto;
+  width: min(310px, calc(100vw - var(--mobile-left) - var(--mobile-right)));
+  max-height: calc(100dvh - var(--mobile-top) - var(--mobile-size) - var(--mobile-bottom));
+  z-index: 23;
+}
+.mobile-layout:is([data-mobile-density="compact"],.immersive-mode) .lesson-hud,
+.mobile-layout[data-lesson="flood"] .lesson-hud { top: var(--mobile-top); }
+.mobile-layout[data-lesson="flood"] .lesson-hud { right: var(--mobile-right); left: auto; }
+.mobile-layout[data-mobile-panel]:not([data-mobile-panel=""]) .lesson-hud { visibility: hidden; }
+.mobile-layout .lesson-actions button { min-height: 44px; }
+@media (max-width: 590px) {
+  dialog.game-menu { width: calc(100% - 16px); max-height: calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); border-radius: 16px; }
+  .menu-lessons, .game-settings { grid-template-columns: 1fr; }
+  .menu-lessons { gap: 7px; margin-top: 23px; }
+  .menu-lessons a { padding: 11px 12px; }
+  .menu-lessons a span { margin-bottom: 3px; }
+  .menu-lessons a p { margin: 3px 0 0; }
+}

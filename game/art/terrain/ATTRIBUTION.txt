@@ -1,0 +1,7 @@
+Mapzen/Tilezen Terrain Tiles
+Data source: https://registry.opendata.aws/terrain-tiles/
+SRTM/GMTED2010 courtesy of the U.S. Geological Survey.
+ETOPO1 courtesy of NOAA, DOC/NOAA/NESDIS/NCEI.
+Encoding: Terrarium RGB, height = R*256+G+B/256-32768 metres.
+Upstream source and attribution: https://github.com/tilezen/joerd/blob/master/docs/attribution.md
+Retrieved 2026-11-23. Original PNGs losslessly transcoded to WebP. Runtime samples bilinear heights, clamps seabed below -40 m for visualization and blends a 320 m illustrative apron at the origin. This data represents modern terrain, not a reconstruction of medieval shorelines.

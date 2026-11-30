@@ -1,0 +1,268 @@
+{
+  "format": "haisi-sandbox",
+  "version": 2,
+  "id": "479b1d80-89c7-49c0-b47b-5bb337b9efd9",
+  "name": "木工练习 · 榫头与盲卯",
+  "hull": {
+    "enabled": false,
+    "length": 24,
+    "thickness": 0.14,
+    "density": 620,
+    "color": "#71492e",
+    "deck": true,
+    "stations": [
+      {
+        "id": "1c834a19-a878-4d1f-8f4d-dbfeb6e14a0f",
+        "u": 0,
+        "width": 0.25,
+        "keel": 1.3,
+        "sheer": 4.1,
+        "flare": 0.65
+      },
+      {
+        "id": "7cc30535-ff2a-48c5-adb3-ff04c43e34fa",
+        "u": 0.12,
+        "width": 4.1,
+        "keel": 0.25,
+        "sheer": 3.4,
+        "flare": 0.63
+      },
+      {
+        "id": "954ff3e0-5c83-4643-8a69-dae2032d507a",
+        "u": 0.3,
+        "width": 6.5,
+        "keel": 0,
+        "sheer": 3.05,
+        "flare": 0.58
+      },
+      {
+        "id": "f8dc5ea0-75f4-41c7-99bd-9c336a8341c3",
+        "u": 0.5,
+        "width": 7,
+        "keel": 0,
+        "sheer": 3,
+        "flare": 0.58
+      },
+      {
+        "id": "8bf3549f-5098-4535-823f-b178e8bd9d4f",
+        "u": 0.72,
+        "width": 5.9,
+        "keel": 0.12,
+        "sheer": 3.15,
+        "flare": 0.65
+      },
+      {
+        "id": "ba6dccf9-6f0f-407f-a9f6-9a085a969df5",
+        "u": 0.9,
+        "width": 2.8,
+        "keel": 0.7,
+        "sheer": 3.7,
+        "flare": 0.75
+      },
+      {
+        "id": "169b9c60-2565-445a-a1eb-5304626de6d0",
+        "u": 1,
+        "width": 0.18,
+        "keel": 2,
+        "sheer": 4.8,
+        "flare": 0.8
+      }
+    ]
+  },
+  "parts": [
+    {
+      "id": "2c1d1a21-7d4b-4454-b67f-59d446553ae7",
+      "type": "beam",
+      "name": "开榫方木",
+      "position": [
+        0.6,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        4,
+        4
+      ],
+      "density": 620,
+      "attachTo": "auto",
+      "jointStrength": 250,
+      "color": "#885d39",
+      "wood": {
+        "bend": [
+          0,
+          0
+        ],
+        "rake": [
+          0,
+          0
+        ],
+        "taper": [
+          1,
+          1
+        ],
+        "milling": [
+          {
+            "id": "12e0f0ec-d339-46a6-8be0-4c7edd7f1b77",
+            "job": "b15bc828-1130-4a3b-9f7b-dcf2b9384a2e",
+            "kind": "tenon",
+            "label": "X＋榫头 · 下肩",
+            "params": {
+              "end": 1,
+              "length": 0.6,
+              "height": 0.12,
+              "width": 0.12,
+              "offsetY": 0,
+              "offsetZ": 0
+            },
+            "center": [
+              1.7009999999999998,
+              0.02975,
+              0
+            ],
+            "size": [
+              0.602,
+              0.0605,
+              0.241
+            ]
+          },
+          {
+            "id": "7ea4cc13-b245-4c45-b697-c6f7b304986f",
+            "job": "b15bc828-1130-4a3b-9f7b-dcf2b9384a2e",
+            "kind": "tenon",
+            "label": "X＋榫头 · 上肩",
+            "params": {
+              "end": 1,
+              "length": 0.6,
+              "height": 0.12,
+              "width": 0.12,
+              "offsetY": 0,
+              "offsetZ": 0
+            },
+            "center": [
+              1.7009999999999998,
+              0.21025,
+              0
+            ],
+            "size": [
+              0.602,
+              0.0605,
+              0.241
+            ]
+          },
+          {
+            "id": "4f4af264-089a-4aa7-aa90-ba092897f7a9",
+            "job": "b15bc828-1130-4a3b-9f7b-dcf2b9384a2e",
+            "kind": "tenon",
+            "label": "X＋榫头 · 左肩",
+            "params": {
+              "end": 1,
+              "length": 0.6,
+              "height": 0.12,
+              "width": 0.12,
+              "offsetY": 0,
+              "offsetZ": 0
+            },
+            "center": [
+              1.7009999999999998,
+              0.12,
+              -0.09025
+            ],
+            "size": [
+              0.602,
+              0.12,
+              0.0605
+            ]
+          },
+          {
+            "id": "e80924b1-504f-4a9d-a4d1-8cefa2245b75",
+            "job": "b15bc828-1130-4a3b-9f7b-dcf2b9384a2e",
+            "kind": "tenon",
+            "label": "X＋榫头 · 右肩",
+            "params": {
+              "end": 1,
+              "length": 0.6,
+              "height": 0.12,
+              "width": 0.12,
+              "offsetY": 0,
+              "offsetZ": 0
+            },
+            "center": [
+              1.7009999999999998,
+              0.12,
+              0.09025
+            ],
+            "size": [
+              0.602,
+              0.12,
+              0.0605
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "a4c5e02a-39e7-49cf-a4fe-209f3feca83f",
+      "type": "beam",
+      "name": "带盲卯方木",
+      "position": [
+        4,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        4,
+        4
+      ],
+      "density": 620,
+      "attachTo": "auto",
+      "jointStrength": 250,
+      "color": "#885d39",
+      "wood": {
+        "bend": [
+          0,
+          0
+        ],
+        "rake": [
+          0,
+          0
+        ],
+        "taper": [
+          1,
+          1
+        ],
+        "milling": [
+          {
+            "id": "8b2ba5aa-a01f-45ce-834e-c6a4d14e6edf",
+            "job": "39779692-ff29-4f24-b6fe-486e49f524d3",
+            "kind": "pocket",
+            "label": "端面盲卯",
+            "center": [
+              -1.7,
+              0.12,
+              0
+            ],
+            "size": [
+              0.62,
+              0.125,
+              0.125
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "bondMode": true,
+  "bonds": []
+}

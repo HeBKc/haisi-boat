@@ -1,0 +1,18 @@
+海丝造船坊 · r44 海况模型说明
+
+自由试航的默认海底由原来的 35 m 改为 100 m。启航前可选择 8、30、100、300、1000 m 试验水域。所选水深用于平面海底碰撞和有限水深色散；在本次试航中固定，更换水深需要重新启航。它是教学预设水深，不是景观 DEM 推算的实测航道。
+
+FFT 模式采用方向性 JONSWAP 形状与双频带 64 × 64 逆 FFT。风速为海面以上 10 m 的风速 U10，支持 0–60 m/s；沿风向的有效风区 F 可选 3、12、50、120 km。
+目标有效波高：Hs = min(0.0016 U10 sqrt(F/g), 0.21 U10²/g, 0.55 d)，g = 9.81 m/s²，d 为本次水深。前两项近似表示风区限制增长和充分发展海况，最后一项为游戏采用的保守水深破碎上限。用 Hs / 4 作为海面目标 RMS 标定频谱能量。界面显示的是目标统计波高，不是每一道波的高度。
+峰频采用 max(22 (g²/(U10 F))^(1/3), 0.877 g/U10)，有限水深色散为 omega² = g k tanh(k d)。零风速的 FFT 高度为零；风向旋转能量的方向分布。因本模式使用均匀、沿风向指定的风区长度，改变风向不会凭空改变目标 Hs。
+
+FFT 的 CPU 浮力、进水查询、GPU 高度与法线、飞沫共享相同的风驱动高度场。手动浪幅及常规模式的三项/七项正弦波不参与 FFT。切回常规模式后，手动浪幅恢复使用。水物理选项仍控制开口积分和舱内液体等求解精度。
+频带长度为 512 m 和 64 m；采样数保持不变，长波频带覆盖更强风况。采用相位扰动减少重复，24 Hz 频谱更新并在相邻帧插值。这是实时教学近似，没有求解风暴持续时间、岸线遮蔽、波浪折射、潮汐和完整非线性破碎。
+
+参考资料（独立实现，未复制参考项目代码）：
+JONSWAP 风速、风区和峰频参数与 Hs = 4 sqrt(m0)：Thor I. Fossen, Marine Systems Simulator, waveSpectrum.m。
+https://github.com/cybergalactic/MSS/blob/master/LIBRARY/environment/waveSpectrum.m
+风区限制有效波高增长的经验形式：David D. Apsley, Wave Statistics, section 3.5。
+https://personalpages.manchester.ac.uk/staff/david.d.apsley/lectures/hydraulics3/WavesStatistics.pdf
+风场、风区和 JONSWAP 初始谱的背景：SWAN Technical Documentation, Wave boundary and initial conditions。
+https://swanmodel.sourceforge.io/online_doc/swantech/node64.html

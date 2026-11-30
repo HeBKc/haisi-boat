@@ -1,0 +1,4 @@
+Kloofendal 48d Partly Cloudy (Pure Sky), Poly Haven. CC0 1.0.
+https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky
+https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/kloofendal_48d_partly_cloudy_puresky_2k.hdr
+Included at 2048 x 1024. At load, highlights are compressed so the simulation's adjustable sun can light the scene.

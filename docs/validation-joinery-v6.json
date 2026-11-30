@@ -1,0 +1,39 @@
+{
+  "date": "2026-11-02",
+  "tests": {
+    "passed": 85,
+    "failed": 0
+  },
+  "browserObserved": {
+    "glueArea": 0.2304,
+    "glueCapacityKN": 276.48,
+    "translationZ": 2,
+    "joinedPiecesAfterPeg": 3,
+    "seaTrialBodies": 1,
+    "detectedSeamWidthMM": 30,
+    "detectedSeamLengthM": 8,
+    "detectedSeamsBefore": 1,
+    "detectedSeamsAfter": 0,
+    "enclosedVolumeM3": 31.55,
+    "repairedExportParts": 42,
+    "patches": 1,
+    "patchGlueJoints": 2,
+    "exportedPatchMassKg": 57.77280000000004
+  },
+  "limits": [
+    "Physical phone not tested",
+    "Screenshot capture timed out in the browser tool; layout was checked using DOM geometry and accessibility state",
+    "Mortise and rope joints use rigid strength approximations",
+    "Seam scan does not prove complete watertightness for arbitrary geometry"
+  ],
+  "entryValidation": {
+    "parts": 33,
+    "joints": 32,
+    "seconds": 10.000000000000076,
+    "bodies": 1,
+    "broken": 0,
+    "speedKnots": 0.9603545540073198,
+    "waterM3": 0,
+    "enclosedVolumeM3": 38.00908799999999
+  }
+}

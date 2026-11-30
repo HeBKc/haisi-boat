@@ -1,0 +1,938 @@
+{
+  "format": "haisi-sandbox",
+  "version": 2,
+  "id": "b554f072-ceec-4563-be97-72aa544514af",
+  "name": "木作 · 逐板平底舟",
+  "hull": {
+    "enabled": false,
+    "length": 10,
+    "thickness": 0.14,
+    "density": 620,
+    "color": "#71492e",
+    "deck": true,
+    "stations": [
+      {
+        "id": "78f8f173-5458-44d3-ae34-b6bb83df6d85",
+        "u": 0,
+        "width": 0.25,
+        "keel": 1.3,
+        "sheer": 4.1,
+        "flare": 0.65
+      },
+      {
+        "id": "be528eaa-ddc7-41cd-a0cf-3660f1b1780f",
+        "u": 0.12,
+        "width": 4.1,
+        "keel": 0.25,
+        "sheer": 3.4,
+        "flare": 0.63
+      },
+      {
+        "id": "1f6dacc0-e11f-4384-9211-a06e7fd482e1",
+        "u": 0.3,
+        "width": 6.5,
+        "keel": 0,
+        "sheer": 3.05,
+        "flare": 0.58
+      },
+      {
+        "id": "c3e91108-81ab-4f85-ae81-e861dfd1aaab",
+        "u": 0.5,
+        "width": 7,
+        "keel": 0,
+        "sheer": 3,
+        "flare": 0.58
+      },
+      {
+        "id": "080637d1-ae4e-4b05-aed8-7a8230a09b0a",
+        "u": 0.72,
+        "width": 5.9,
+        "keel": 0.12,
+        "sheer": 3.15,
+        "flare": 0.65
+      },
+      {
+        "id": "a01b7248-05ee-4dba-be2d-144b236cc8c0",
+        "u": 0.9,
+        "width": 2.8,
+        "keel": 0.7,
+        "sheer": 3.7,
+        "flare": 0.75
+      },
+      {
+        "id": "6e39e50a-42bc-4cef-90a1-5792ad051ac0",
+        "u": 1,
+        "width": 0.18,
+        "keel": 2,
+        "sheer": 4.8,
+        "flare": 0.8
+      }
+    ]
+  },
+  "parts": [
+    {
+      "id": "b8ff2894-252d-43fc-b7c6-5fada5770326",
+      "type": "beam",
+      "name": "龙骨",
+      "position": [
+        0,
+        -0.25,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        2.1,
+        1.0416666666666667,
+        1
+      ],
+      "density": 620,
+      "attachTo": "auto",
+      "jointStrength": 1600,
+      "color": "#885d39"
+    },
+    {
+      "id": "93dd78cc-4e69-419f-a5aa-a6537790ec91",
+      "type": "beam",
+      "name": "横肋底梁",
+      "position": [
+        -3.6,
+        -0.08,
+        0
+      ],
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "scale": [
+        0.875,
+        0.75,
+        0.75
+      ],
+      "density": 620,
+      "attachTo": "auto",
+      "jointStrength": 1600,
+      "color": "#885d39"
+    },
+    {
+      "id": "f7022b21-6ce8-4a3d-9e97-ad1d5fbf9c72",
+      "type": "beam",
+      "name": "舷侧肋骨",
+      "position": [
+        -3.6,
+        0.12,
+        -1.54
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.05,
+        6.500000000000001,
+        0.75
+      ],
+      "density": 620,
+      "attachTo": "auto",
+      "jointStrength": 1600,
+      "color": "#885d39"
+    },
+    {
+      "id": "9e0a4bc0-e645-4619-b5ea-fa68b4adb315",
+      "type": "beam",
+      "name": "舷侧肋骨",
+      "position": [
+        -3.6,
+        0.12,
+        1.54
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.05,
+        6.500000000000001,
+        0.75
+      ],
+      "density": 620,
+      "attachTo": "auto",
+      "jointStrength": 1600,
+      "color": "#885d39"
+    },
+    {
+      "id": "6f65e9f1-24b6-406c-a3ec-a03a1d774378",
+      "type": "beam",
+      "name": "横肋底梁",
+      "position": [
+        -1.8,
+        -0.08,
+        0
+      ],
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "scale": [
+        0.875,
+        0.75,
+        0.75
+      ],
+      "density": 620,
+      "attachTo": "auto",
+      "jointStrength": 1600,
+      "color": "#885d39"
+    },
+    {
+      "id": "0792d113-300c-42ff-99a4-4a60c07a9f32",
+      "type": "beam",
+      "name": "舷侧肋骨",
+      "position": [
+        -1.8,
+        0.12,
+        -1.54
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.05,
+        6.500000000000001,
+        0.75
+      ],
+      "density": 620,
+      "attachTo": "auto",
+      "jointStrength": 1600,
+      "color": "#885d39"
+    },
+    {
+      "id": "6b865917-1ea0-4aa7-915b-85f738c56195",
+      "type": "beam",
+      "name": "舷侧肋骨",
+      "position": [
+        -1.8,
+        0.12,
+        1.54
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.05,
+        6.500000000000001,
+        0.75
+      ],
+      "density": 620,
+      "attachTo": "auto",
+      "jointStrength": 1600,
+      "color": "#885d39"
+    },
+    {
+      "id": "ed59f284-0f9c-4c27-b095-794abe61d4be",
+      "type": "beam",
+      "name": "横肋底梁",
+      "position": [
+        0,
+        -0.08,
+        0
+      ],
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "scale": [
+        0.875,
+        0.75,
+        0.75
+      ],
+      "density": 620,
+      "attachTo": "auto",
+      "jointStrength": 1600,
+      "color": "#885d39"
+    },
+    {
+      "id": "d2ad2ad2-852f-4111-a781-8216c9b46a84",
+      "type": "beam",
+      "name": "舷侧肋骨",
+      "position": [
+        0,
+        0.12,
+        -1.54
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.05,
+        6.500000000000001,
+        0.75
+      ],
+      "density": 620,
+      "attachTo": "auto",
+      "jointStrength": 1600,
+      "color": "#885d39"
+    },
+    {
+      "id": "6411d05b-a875-4caa-9624-4e5bebfac2ee",
+      "type": "beam",
+      "name": "舷侧肋骨",
+      "position": [
+        0,
+        0.12,
+        1.54
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.05,
+        6.500000000000001,
+        0.75
+      ],
+      "density": 620,
+      "attachTo": "auto",
+      "jointStrength": 1600,
+      "color": "#885d39"
+    },
+    {
+      "id": "b40fb759-f9bf-4511-b550-f35eadbf5804",
+      "type": "beam",
+      "name": "横肋底梁",
+      "position": [
+        1.8,
+        -0.08,
+        0
+      ],
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "scale": [
+        0.875,
+        0.75,
+        0.75
+      ],
+      "density": 620,
+      "attachTo": "auto",
+      "jointStrength": 1600,
+      "color": "#885d39"
+    },
+    {
+      "id": "64e9b6d4-e30f-49f7-bebf-d7300afb1617",
+      "type": "beam",
+      "name": "舷侧肋骨",
+      "position": [
+        1.8,
+        0.12,
+        -1.54
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.05,
+        6.500000000000001,
+        0.75
+      ],
+      "density": 620,
+      "attachTo": "auto",
+      "jointStrength": 1600,
+      "color": "#885d39"
+    },
+    {
+      "id": "834aa17e-a585-4674-9c0e-92ac55a74860",
+      "type": "beam",
+      "name": "舷侧肋骨",
+      "position": [
+        1.8,
+        0.12,
+        1.54
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.05,
+        6.500000000000001,
+        0.75
+      ],
+      "density": 620,
+      "attachTo": "auto",
+      "jointStrength": 1600,
+      "color": "#885d39"
+    },
+    {
+      "id": "4adab765-7d0b-4a9a-a28c-5cc587bc39bd",
+      "type": "beam",
+      "name": "横肋底梁",
+      "position": [
+        3.6,
+        -0.08,
+        0
+      ],
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "scale": [
+        0.875,
+        0.75,
+        0.75
+      ],
+      "density": 620,
+      "attachTo": "auto",
+      "jointStrength": 1600,
+      "color": "#885d39"
+    },
+    {
+      "id": "991d297a-5c09-4c58-9b8b-748420cd3eb5",
+      "type": "beam",
+      "name": "舷侧肋骨",
+      "position": [
+        3.6,
+        0.12,
+        -1.54
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.05,
+        6.500000000000001,
+        0.75
+      ],
+      "density": 620,
+      "attachTo": "auto",
+      "jointStrength": 1600,
+      "color": "#885d39"
+    },
+    {
+      "id": "0209207a-83da-4622-a5aa-77720de4b10b",
+      "type": "beam",
+      "name": "舷侧肋骨",
+      "position": [
+        3.6,
+        0.12,
+        1.54
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.05,
+        6.500000000000001,
+        0.75
+      ],
+      "density": 620,
+      "attachTo": "auto",
+      "jointStrength": 1600,
+      "color": "#885d39"
+    },
+    {
+      "id": "1ee8e6ac-72f6-4685-b0bc-39114c508a34",
+      "type": "beam",
+      "name": "舷缘纵梁",
+      "position": [
+        0,
+        1.65,
+        -1.54
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        2.05,
+        0.75,
+        0.75
+      ],
+      "density": 620,
+      "attachTo": "auto",
+      "jointStrength": 1600,
+      "color": "#885d39"
+    },
+    {
+      "id": "b20444db-89ea-48cb-ba09-27baf1b05ed5",
+      "type": "beam",
+      "name": "舷缘纵梁",
+      "position": [
+        0,
+        1.65,
+        1.54
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        2.05,
+        0.75,
+        0.75
+      ],
+      "density": 620,
+      "attachTo": "auto",
+      "jointStrength": 1600,
+      "color": "#885d39"
+    },
+    {
+      "id": "2dffcac5-08a9-473b-92dc-1f26cd85c4f7",
+      "type": "panel",
+      "name": "船底板 1",
+      "position": [
+        0,
+        0,
+        -1.25
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        2.6666666666666665,
+        1,
+        0.3333333333333333
+      ],
+      "density": 600,
+      "attachTo": "auto",
+      "jointStrength": 1600,
+      "color": "#885d39"
+    },
+    {
+      "id": "62917b0d-eeeb-4e0f-b9f7-7d5ef6b285bf",
+      "type": "panel",
+      "name": "船底板 2",
+      "position": [
+        0,
+        0,
+        -0.75
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        2.6666666666666665,
+        1,
+        0.3333333333333333
+      ],
+      "density": 600,
+      "attachTo": "auto",
+      "jointStrength": 1600,
+      "color": "#885d39"
+    },
+    {
+      "id": "6548155a-c43c-434d-a441-1d1e8c3c5672",
+      "type": "panel",
+      "name": "船底板 4",
+      "position": [
+        0,
+        0,
+        0.25
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        2.6666666666666665,
+        1,
+        0.3333333333333333
+      ],
+      "density": 600,
+      "attachTo": "auto",
+      "jointStrength": 1600,
+      "color": "#885d39"
+    },
+    {
+      "id": "ae056d9a-f938-4450-ba7a-feeab017862b",
+      "type": "panel",
+      "name": "船底板 5",
+      "position": [
+        0,
+        0,
+        0.75
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        2.6666666666666665,
+        1,
+        0.3333333333333333
+      ],
+      "density": 600,
+      "attachTo": "auto",
+      "jointStrength": 1600,
+      "color": "#885d39"
+    },
+    {
+      "id": "b2548c8f-10c8-4752-9100-4ec4fd0c0fdd",
+      "type": "panel",
+      "name": "船底板 6",
+      "position": [
+        0,
+        0,
+        1.25
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        2.6666666666666665,
+        1,
+        0.3333333333333333
+      ],
+      "density": 600,
+      "attachTo": "auto",
+      "jointStrength": 1600,
+      "color": "#885d39"
+    },
+    {
+      "id": "b9625310-3773-46c2-8f62-a62404a9436e",
+      "type": "panel",
+      "name": "左舷板 1",
+      "position": [
+        0,
+        0.37,
+        -1.5
+      ],
+      "rotation": [
+        -1.5707963267948966,
+        0,
+        0
+      ],
+      "scale": [
+        2.6666666666666665,
+        1,
+        0.3333333333333333
+      ],
+      "density": 600,
+      "attachTo": "auto",
+      "jointStrength": 1600,
+      "color": "#885d39"
+    },
+    {
+      "id": "5d9aa0fe-c6e8-4a68-9efc-cad27a0ae0ee",
+      "type": "panel",
+      "name": "左舷板 2",
+      "position": [
+        0,
+        0.87,
+        -1.5
+      ],
+      "rotation": [
+        -1.5707963267948966,
+        0,
+        0
+      ],
+      "scale": [
+        2.6666666666666665,
+        1,
+        0.3333333333333333
+      ],
+      "density": 600,
+      "attachTo": "auto",
+      "jointStrength": 1600,
+      "color": "#885d39"
+    },
+    {
+      "id": "3be0fc28-b0a3-458d-83ba-ae18d569f226",
+      "type": "panel",
+      "name": "左舷板 3",
+      "position": [
+        0,
+        1.37,
+        -1.5
+      ],
+      "rotation": [
+        -1.5707963267948966,
+        0,
+        0
+      ],
+      "scale": [
+        2.6666666666666665,
+        1,
+        0.3333333333333333
+      ],
+      "density": 600,
+      "attachTo": "auto",
+      "jointStrength": 1600,
+      "color": "#885d39"
+    },
+    {
+      "id": "2fc499f0-2c5e-4ff5-9fbd-a170ad475206",
+      "type": "panel",
+      "name": "右舷板 1",
+      "position": [
+        0,
+        0.37,
+        1.5
+      ],
+      "rotation": [
+        1.5707963267948966,
+        0,
+        0
+      ],
+      "scale": [
+        2.6666666666666665,
+        1,
+        0.3333333333333333
+      ],
+      "density": 600,
+      "attachTo": "auto",
+      "jointStrength": 1600,
+      "color": "#885d39"
+    },
+    {
+      "id": "3535b14d-b677-4613-923f-c6d2f75a79a8",
+      "type": "panel",
+      "name": "右舷板 2",
+      "position": [
+        0,
+        0.87,
+        1.5
+      ],
+      "rotation": [
+        1.5707963267948966,
+        0,
+        0
+      ],
+      "scale": [
+        2.6666666666666665,
+        1,
+        0.3333333333333333
+      ],
+      "density": 600,
+      "attachTo": "auto",
+      "jointStrength": 1600,
+      "color": "#885d39"
+    },
+    {
+      "id": "200e016d-36da-4001-8107-137f7c9d5edc",
+      "type": "panel",
+      "name": "右舷板 3",
+      "position": [
+        0,
+        1.37,
+        1.5
+      ],
+      "rotation": [
+        1.5707963267948966,
+        0,
+        0
+      ],
+      "scale": [
+        2.6666666666666665,
+        1,
+        0.3333333333333333
+      ],
+      "density": 600,
+      "attachTo": "auto",
+      "jointStrength": 1600,
+      "color": "#885d39"
+    },
+    {
+      "id": "7059e152-d780-4632-9d8b-a6395a46dfd4",
+      "type": "panel",
+      "name": "艉封板 1",
+      "position": [
+        -3.96,
+        0.37,
+        0
+      ],
+      "rotation": [
+        1.5707963267948966,
+        1.5707963267948966,
+        0
+      ],
+      "scale": [
+        1.04,
+        1,
+        0.3333333333333333
+      ],
+      "density": 600,
+      "attachTo": "auto",
+      "jointStrength": 1600,
+      "color": "#885d39"
+    },
+    {
+      "id": "b83b21cc-c2fc-44b9-848d-a96a881e7ea2",
+      "type": "panel",
+      "name": "艉封板 2",
+      "position": [
+        -3.96,
+        0.87,
+        0
+      ],
+      "rotation": [
+        1.5707963267948966,
+        1.5707963267948966,
+        0
+      ],
+      "scale": [
+        1.04,
+        1,
+        0.3333333333333333
+      ],
+      "density": 600,
+      "attachTo": "auto",
+      "jointStrength": 1600,
+      "color": "#885d39"
+    },
+    {
+      "id": "8dfbaf98-e291-479c-b6c6-beac0be69d30",
+      "type": "panel",
+      "name": "艉封板 3",
+      "position": [
+        -3.96,
+        1.37,
+        0
+      ],
+      "rotation": [
+        1.5707963267948966,
+        1.5707963267948966,
+        0
+      ],
+      "scale": [
+        1.04,
+        1,
+        0.3333333333333333
+      ],
+      "density": 600,
+      "attachTo": "auto",
+      "jointStrength": 1600,
+      "color": "#885d39"
+    },
+    {
+      "id": "855add87-a078-489b-98c2-6f582f5a64d9",
+      "type": "panel",
+      "name": "艏封板 1",
+      "position": [
+        3.96,
+        0.37,
+        0
+      ],
+      "rotation": [
+        1.5707963267948966,
+        1.5707963267948966,
+        0
+      ],
+      "scale": [
+        1.04,
+        1,
+        0.3333333333333333
+      ],
+      "density": 600,
+      "attachTo": "auto",
+      "jointStrength": 1600,
+      "color": "#885d39"
+    },
+    {
+      "id": "81a203ee-549d-477a-8559-29231a9566a5",
+      "type": "panel",
+      "name": "艏封板 2",
+      "position": [
+        3.96,
+        0.87,
+        0
+      ],
+      "rotation": [
+        1.5707963267948966,
+        1.5707963267948966,
+        0
+      ],
+      "scale": [
+        1.04,
+        1,
+        0.3333333333333333
+      ],
+      "density": 600,
+      "attachTo": "auto",
+      "jointStrength": 1600,
+      "color": "#885d39"
+    },
+    {
+      "id": "644a3504-cf5d-4cee-a160-6f6baa88df00",
+      "type": "panel",
+      "name": "艏封板 3",
+      "position": [
+        3.96,
+        1.37,
+        0
+      ],
+      "rotation": [
+        1.5707963267948966,
+        1.5707963267948966,
+        0
+      ],
+      "scale": [
+        1.04,
+        1,
+        0.3333333333333333
+      ],
+      "density": 600,
+      "attachTo": "auto",
+      "jointStrength": 1600,
+      "color": "#885d39"
+    },
+    {
+      "id": "efb09ec1-1a3e-48d2-9d93-6f70fcda36f6",
+      "type": "panel",
+      "name": "船底板 2 · 续板",
+      "position": [
+        0,
+        0,
+        -0.25
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        2.6666666666666665,
+        1,
+        0.3333333333333333
+      ],
+      "density": 600,
+      "attachTo": "auto",
+      "jointStrength": 1600,
+      "color": "#885d39"
+    }
+  ]
+}

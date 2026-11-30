@@ -1,0 +1,506 @@
+{
+  "format": "haisi-sandbox",
+  "version": 2,
+  "id": "aa8ed748-a8b5-4e84-b986-32f9c005ab20",
+  "name": "木作 · 龙骨与肋骨",
+  "hull": {
+    "enabled": false,
+    "length": 10,
+    "thickness": 0.14,
+    "density": 620,
+    "color": "#71492e",
+    "deck": true,
+    "stations": [
+      {
+        "id": "adec94fd-4f97-43a9-80cb-01d39f237409",
+        "u": 0,
+        "width": 0.25,
+        "keel": 1.3,
+        "sheer": 4.1,
+        "flare": 0.65
+      },
+      {
+        "id": "437e592b-b954-44bf-85cf-cd9da22fee3a",
+        "u": 0.12,
+        "width": 4.1,
+        "keel": 0.25,
+        "sheer": 3.4,
+        "flare": 0.63
+      },
+      {
+        "id": "c1f8a8f8-5335-4d49-8e91-cd8fc3898497",
+        "u": 0.3,
+        "width": 6.5,
+        "keel": 0,
+        "sheer": 3.05,
+        "flare": 0.58
+      },
+      {
+        "id": "82d59052-7d56-48a1-98f3-0e62971865cc",
+        "u": 0.5,
+        "width": 7,
+        "keel": 0,
+        "sheer": 3,
+        "flare": 0.58
+      },
+      {
+        "id": "0f63b02b-a716-4b4c-82c6-45caddcbef82",
+        "u": 0.72,
+        "width": 5.9,
+        "keel": 0.12,
+        "sheer": 3.15,
+        "flare": 0.65
+      },
+      {
+        "id": "83c9898b-ffe7-4a57-a7be-01a6f46599d9",
+        "u": 0.9,
+        "width": 2.8,
+        "keel": 0.7,
+        "sheer": 3.7,
+        "flare": 0.75
+      },
+      {
+        "id": "fc0a3ea9-0924-45d4-885f-9b376e2cf0f6",
+        "u": 1,
+        "width": 0.18,
+        "keel": 2,
+        "sheer": 4.8,
+        "flare": 0.8
+      }
+    ]
+  },
+  "parts": [
+    {
+      "id": "f4c4a3be-cd45-4482-ae5c-3d7acce812e4",
+      "type": "beam",
+      "name": "龙骨",
+      "position": [
+        0,
+        -0.25,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        2.1,
+        1.0416666666666667,
+        1
+      ],
+      "density": 620,
+      "attachTo": "auto",
+      "jointStrength": 1600,
+      "color": "#885d39"
+    },
+    {
+      "id": "834efca0-be7c-42f8-a227-c0b61de5beea",
+      "type": "beam",
+      "name": "横肋底梁",
+      "position": [
+        -3.6,
+        0.12,
+        0
+      ],
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "scale": [
+        0.72,
+        0.3125,
+        0.8333333333333334
+      ],
+      "density": 620,
+      "attachTo": "auto",
+      "jointStrength": 1600,
+      "color": "#885d39"
+    },
+    {
+      "id": "91b1f486-325d-4fad-adba-535af8726cc3",
+      "type": "beam",
+      "name": "舷侧肋骨",
+      "position": [
+        -3.6,
+        0.195,
+        -1.35
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.05,
+        5.9375,
+        0.75
+      ],
+      "density": 620,
+      "attachTo": "auto",
+      "jointStrength": 1600,
+      "color": "#885d39"
+    },
+    {
+      "id": "1f8528d2-7728-4ac7-b46d-a4a3cd983c21",
+      "type": "beam",
+      "name": "舷侧肋骨",
+      "position": [
+        -3.6,
+        0.195,
+        1.35
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.05,
+        5.9375,
+        0.75
+      ],
+      "density": 620,
+      "attachTo": "auto",
+      "jointStrength": 1600,
+      "color": "#885d39"
+    },
+    {
+      "id": "8c83dc89-c363-4465-b869-557adc227646",
+      "type": "beam",
+      "name": "横肋底梁",
+      "position": [
+        -1.8,
+        0.12,
+        0
+      ],
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "scale": [
+        0.72,
+        0.3125,
+        0.8333333333333334
+      ],
+      "density": 620,
+      "attachTo": "auto",
+      "jointStrength": 1600,
+      "color": "#885d39"
+    },
+    {
+      "id": "b17e3958-c38f-4e03-9197-cbb69e19d1db",
+      "type": "beam",
+      "name": "舷侧肋骨",
+      "position": [
+        -1.8,
+        0.195,
+        -1.35
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.05,
+        5.9375,
+        0.75
+      ],
+      "density": 620,
+      "attachTo": "auto",
+      "jointStrength": 1600,
+      "color": "#885d39"
+    },
+    {
+      "id": "ce75afb5-d8dd-4829-910c-a14540c0a234",
+      "type": "beam",
+      "name": "舷侧肋骨",
+      "position": [
+        -1.8,
+        0.195,
+        1.35
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.05,
+        5.9375,
+        0.75
+      ],
+      "density": 620,
+      "attachTo": "auto",
+      "jointStrength": 1600,
+      "color": "#885d39"
+    },
+    {
+      "id": "ab683545-acec-4146-b3bd-be58480f7df6",
+      "type": "beam",
+      "name": "横肋底梁",
+      "position": [
+        0,
+        0.12,
+        0
+      ],
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "scale": [
+        0.72,
+        0.3125,
+        0.8333333333333334
+      ],
+      "density": 620,
+      "attachTo": "auto",
+      "jointStrength": 1600,
+      "color": "#885d39"
+    },
+    {
+      "id": "506174b6-3d91-4a0b-b358-42d9eb7495e3",
+      "type": "beam",
+      "name": "舷侧肋骨",
+      "position": [
+        0,
+        0.195,
+        -1.35
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.05,
+        5.9375,
+        0.75
+      ],
+      "density": 620,
+      "attachTo": "auto",
+      "jointStrength": 1600,
+      "color": "#885d39"
+    },
+    {
+      "id": "e4016bf1-26ac-49cb-b7b7-7e1b91a0e1c2",
+      "type": "beam",
+      "name": "舷侧肋骨",
+      "position": [
+        0,
+        0.195,
+        1.35
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.05,
+        5.9375,
+        0.75
+      ],
+      "density": 620,
+      "attachTo": "auto",
+      "jointStrength": 1600,
+      "color": "#885d39"
+    },
+    {
+      "id": "c1500343-cedb-49cc-8290-2f7cf9a18ea3",
+      "type": "beam",
+      "name": "横肋底梁",
+      "position": [
+        1.8,
+        0.12,
+        0
+      ],
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "scale": [
+        0.72,
+        0.3125,
+        0.8333333333333334
+      ],
+      "density": 620,
+      "attachTo": "auto",
+      "jointStrength": 1600,
+      "color": "#885d39"
+    },
+    {
+      "id": "e4ed37c7-2925-43ed-89c5-e9a176833470",
+      "type": "beam",
+      "name": "舷侧肋骨",
+      "position": [
+        1.8,
+        0.195,
+        -1.35
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.05,
+        5.9375,
+        0.75
+      ],
+      "density": 620,
+      "attachTo": "auto",
+      "jointStrength": 1600,
+      "color": "#885d39"
+    },
+    {
+      "id": "a9f6c6c1-625b-4f38-889c-732d9f8ae733",
+      "type": "beam",
+      "name": "舷侧肋骨",
+      "position": [
+        1.8,
+        0.195,
+        1.35
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.05,
+        5.9375,
+        0.75
+      ],
+      "density": 620,
+      "attachTo": "auto",
+      "jointStrength": 1600,
+      "color": "#885d39"
+    },
+    {
+      "id": "337387ee-81d7-4574-b1d7-cecdf910eec8",
+      "type": "beam",
+      "name": "横肋底梁",
+      "position": [
+        3.6,
+        0.12,
+        0
+      ],
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ],
+      "scale": [
+        0.72,
+        0.3125,
+        0.8333333333333334
+      ],
+      "density": 620,
+      "attachTo": "auto",
+      "jointStrength": 1600,
+      "color": "#885d39"
+    },
+    {
+      "id": "05896481-a73e-4c5e-abb0-ab8350aa17d4",
+      "type": "beam",
+      "name": "舷侧肋骨",
+      "position": [
+        3.6,
+        0.195,
+        -1.35
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.05,
+        5.9375,
+        0.75
+      ],
+      "density": 620,
+      "attachTo": "auto",
+      "jointStrength": 1600,
+      "color": "#885d39"
+    },
+    {
+      "id": "32d08d51-3284-48fc-9965-dcefdc76b6b7",
+      "type": "beam",
+      "name": "舷侧肋骨",
+      "position": [
+        3.6,
+        0.195,
+        1.35
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.05,
+        5.9375,
+        0.75
+      ],
+      "density": 620,
+      "attachTo": "auto",
+      "jointStrength": 1600,
+      "color": "#885d39"
+    },
+    {
+      "id": "07a98422-3912-4f54-abb5-cbe541a4e526",
+      "type": "beam",
+      "name": "舷缘纵梁",
+      "position": [
+        0,
+        1.62,
+        -1.44
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        2,
+        0.75,
+        0.75
+      ],
+      "density": 620,
+      "attachTo": "auto",
+      "jointStrength": 1600,
+      "color": "#885d39"
+    },
+    {
+      "id": "ab846b6c-74a2-45b5-b5f8-2bd69cdb88d4",
+      "type": "beam",
+      "name": "舷缘纵梁",
+      "position": [
+        0,
+        1.62,
+        1.44
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        2,
+        0.75,
+        0.75
+      ],
+      "density": 620,
+      "attachTo": "auto",
+      "jointStrength": 1600,
+      "color": "#885d39"
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {makeTimberBoat} from '../game/timber-design.js';
+import {addCutter} from '../game/milling.js';
+import {inspectSeams,repairSeams} from '../game/seams.js';
+import {SeaTrial} from '../game/simulation.js';
+import {validateDesign} from '../game/design.js';
+const fixture=()=>{const d=makeTimberBoat(),p=d.parts.find(p=>p.name==='船底板 3');return {d,p};};
+test('a small machined through-hole is reported and floods even when cavity voxels merge the hole',()=>{const {d,p}=fixture();addCutter(d,p.id,{kind:'through',center:[.8,.06,0],size:[.08,.16,.08]});const r=inspectSeams(d);assert.equal(r.leaks.length,1);assert.ok(r.leaks[0].opening);assert.ok(r.actual.volume>25);assert.ok(Math.abs(r.leaks[0].area-.0064)<1e-9);const s=new SeaTrial(d,{wind:0,wave:0});assert.equal(s.seamHoles.length,1);for(let i=0;i<120;i++)s.step(1/60);assert.ok([...s.timberWater.values()].reduce((n,x)=>n+x,0)>.001);});
+test('a blind pocket with retained wood beneath it is not an outside-water opening',()=>{const {d,p}=fixture();addCutter(d,p.id,{kind:'pocket',center:[.8,.11,0],size:[.08,.06,.08]});assert.equal(inspectSeams(d).leaks.length,0);assert.equal(new SeaTrial(d,{wind:0,wave:0}).seamHoles.length,0);});
+test('a large machined floor opening loses enclosure; actual replacement material restores it',()=>{const {d,p}=fixture();addCutter(d,p.id,{kind:'through',center:[.8,.06,0],size:[.4,.16,.4]});const r=inspectSeams(d);assert.equal(r.actual.volume,0);assert.equal(r.leaks.length,1);assert.ok(r.potential.volume>25);const [patch]=repairSeams(d,r.leaks);validateDesign(d);assert.equal(patch.type,'patch');assert.equal(inspectSeams(d).leaks.length,0);assert.ok(inspectSeams(d).actual.volume>25);assert.equal(new SeaTrial(d,{wind:0,wave:0}).seamHoles.length,0);});
+test('overlapping machining cuts form one opening and one non-overlapping repair',()=>{const {d,p}=fixture();for(const x of [.8,.86])addCutter(d,p.id,{kind:'through',center:[x,.06,0],size:[.12,.16,.1]});const r=inspectSeams(d);assert.equal(r.leaks.length,1);assert.ok(Math.abs(r.leaks[0].area-.018)<1e-9);assert.equal(repairSeams(d,r.leaks).length,1);assert.equal(inspectSeams(d).leaks.length,0);});

@@ -1,0 +1,18 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {makeTimberBoat,makeCurvedBoat} from '../game/timber-design.js';
+import {inspectSeams,repairSeams} from '../game/seams.js';
+import {patchGeometry} from '../game/patch-geometry.js';
+import {solidSamples,partMass,validateDesign} from '../game/design.js';
+import {cleanGroups} from '../game/assemblies.js';
+import {timberVolume} from '../game/timber-volume.js';
+import {SeaTrial} from '../game/simulation.js';
+const narrow=()=>{const d=makeTimberBoat();d.parts.find(p=>p.name==='船底板 3').position[2]+=.03;return d;};
+test('intact flat and curved boats have no seam false positives at their normal inside corners',()=>{for(const d of [makeTimberBoat(),makeCurvedBoat()])assert.equal(inspectSeams(d).leaks.length,0);});
+test('a real 30 mm bottom seam is detected even when the cavity raster merges it',()=>{const d=narrow(),r=inspectSeams(d);assert.ok(r.actual.volume>25);assert.equal(r.leaks.length,1);assert.ok(Math.abs(r.leaks[0].width-.03)<1e-7);assert.equal(r.leaks[0].length,8);assert.deepEqual(new Set([r.leaks[0].a,r.leaks[0].b].map(id=>d.parts.find(p=>p.id===id).name)),new Set(['船底板 2','船底板 3']));});
+test('caulking adds actual material, joints, mass and collision geometry; deleting it reopens the seam',()=>{const d=narrow(),r=inspectSeams(d),[p]=repairSeams(d,r.leaks);validateDesign(d);assert.equal(p.type,'patch');assert.equal(p.seal.method,'caulk');assert.ok(partMass(p,d.hull)>0);const g=patchGeometry(p),sampled=solidSamples(d).filter(s=>s.owner===p.id).reduce((v,s)=>v+s.volume,0);assert.ok(Math.abs(sampled-g.volume)<1e-9);assert.equal(inspectSeams(d).leaks.length,0);assert.equal(d.bonds.filter(b=>b.a===p.id||b.b===p.id).length,2);const trial=new SeaTrial(d,{wind:0,wave:0});assert.equal(trial.partGroup.get(p.id).body.shapes.filter(s=>s.owner===p.id).length,g.segments.length);d.parts=d.parts.filter(q=>q.id!==p.id);cleanGroups(d);assert.equal(inspectSeams(d).leaks.length,1);});
+test('a missing half metre strake is identified as a board opening and a wooden patch restores actual enclosure',()=>{const d=makeTimberBoat();d.parts=d.parts.filter(p=>p.name!=='船底板 3');const r=inspectSeams(d);assert.equal(r.actual.volume,0);assert.equal(r.leaks.length,1);assert.ok(r.potential.volume>25);const [p]=repairSeams(d,r.leaks);assert.equal(p.seal.method,'wood');assert.ok(timberVolume(d).volume>25);assert.equal(inspectSeams(d).leaks.length,0);});
+test('moving a repair away invalidates its glue anchors and exposes the geometric opening again',()=>{const d=narrow(),[p]=repairSeams(d,inspectSeams(d).leaks);p.position[1]+=2;assert.equal(inspectSeams(d).leaks.length,1);});
+test('natural seams admit water in a trial and the damage repair button does not erase actual gaps',()=>{const d=narrow(),s=new SeaTrial(d,{wind:0,wave:0});assert.equal(s.seamHoles.length,1);for(let i=0;i<120;i++)s.step(1/60);assert.ok([...s.timberWater.values()].reduce((n,x)=>n+x,0)>.01);s.repair();assert.equal(s.seamHoles.length,1);repairSeams(d,inspectSeams(d).leaks);const repaired=new SeaTrial(d,{wind:0,wave:0});assert.equal(repaired.seamHoles.length,0);});
+test('an open timber frame has no invented internal volume or repairable hull seams',()=>{const r=inspectSeams(makeTimberBoat(true));assert.equal(r.actual.volume,0);assert.equal(r.potential.volume,0);assert.equal(r.leaks.length,0);});
+test('malformed open or non-convex repair meshes cannot enter a blueprint',()=>{const d=narrow();const [p]=repairSeams(d,inspectSeams(d).leaks);const invalid=structuredClone(d);invalid.parts.find(x=>x.id===p.id).seal.solids[0].faces.pop();assert.throws(()=>validateDesign(invalid),/未闭合/);});

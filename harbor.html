@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#192925">
+  <title>刺桐港船场 · 海丝造船坊</title>
+  <link rel="icon" href="./favicon.svg">
+  <link rel="stylesheet" href="./game/harbor.css">
+  <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
+</head>
+<body>
+  <header class="harbor-top">
+    <div class="harbor-title"><span>海丝造船坊</span><h1>刺桐港船场</h1></div>
+    <nav aria-label="页面导航"><a href="./home.html">学习中心</a><a href="./?play=1">返回船坞</a></nav>
+  </header>
+  <main>
+    <div id="harbor-world" aria-label="刺桐港船场三维模型"></div>
+    <p id="harbor-loading" role="status">正在准备船场…</p>
+    <aside class="harbor-panel" aria-label="船场导览">
+      <div class="harbor-panel-header">
+        <p id="harbor-area" aria-live="polite">船场全景</p>
+        <button type="button" id="harbor-fullscreen" hidden>全屏</button>
+        <button type="button" id="harbor-collapse" aria-expanded="true" aria-controls="harbor-controls" hidden>收起</button>
+      </div>
+      <div id="harbor-controls">
+        <p id="harbor-description">拖动环视，滚轮或双指缩放。</p>
+        <label class="harbor-jump">观察位置 <select id="harbor-areas" aria-label="观察位置" disabled></select></label>
+        <label class="harbor-jump">FSR 1 超分辨率 <select id="harbor-upscale" disabled></select></label>
+        <button type="button" id="harbor-tools" disabled>造船工具</button>
+      </div>
+    </aside>
+    <dialog class="harbor-guide" aria-labelledby="harbor-guide-title">
+      <form method="dialog"><button class="harbor-close" aria-label="关闭工具导览">×</button></form>
+      <h2 id="harbor-guide-title">造船工具与器械</h2>
+      <p>选择工具，移近它在船场中的工作位置。</p>
+      <div class="harbor-tool-list"></div>
+      <details><summary>文献与重建依据</summary><div id="harbor-evidence"></div></details>
+    </dialog>
+  </main>
+  <script type="module" src="./game/harbor.js"></script>
+</body>
+</html>

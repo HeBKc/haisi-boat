@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f4ef">
+  <meta name="description" content="认识泉州湾宋代海船，动手拼装结构，在三维试验中理解装载与水密隔舱。">
+  <title>海丝造船坊 · 从结构读懂远航</title>
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./src/style.css">
+  <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","three/addons/controls/OrbitControls.js":"./vendor/OrbitControls.js"}}</script>
+</head>
+<body>
+  <header class="header">
+    <a class="brand" href="#exhibit" aria-label="海丝造船坊首页"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M8 32h33l-6 8H15Z"/><path d="M23 5v25H9Zm4 4 13 20H27Z"/><path d="M5 44q5-4 10 0t10 0 10 0 10 0" fill="none" stroke="currentColor" stroke-width="2"/></svg><span>海丝造船坊<small>MARITIME SILK ROAD LAB</small></span></a>
+    <nav class="nav" aria-label="主要导航">
+      <button data-page="exhibit">认识古船</button><button data-page="workshop">拼装工坊</button><button data-page="test">试验水域</button><button data-page="library">知识图鉴</button>
+    </nav>
+    <button class="record-button" data-page="results"><span class="live-dot"></span>学习手记 <span id="record-count">0</span></button>
+  </header>
+  <main>
+    <div class="page-heading"><div><p class="eyebrow" id="eyebrow">泉州湾宋代海船 · 交互探索</p><h1 id="page-title">从结构，读懂一场远航。</h1><p class="subtitle" id="page-subtitle">转一转、拆一拆，发现古代海船里的造船智慧。</p></div><div class="version"><span>01 / 探索原型</span><small>教学示意模型 · v0.1</small></div></div>
+    <div id="workspace" class="workspace">
+      <section class="scene-card" aria-label="三维古船观察区">
+        <div class="scene-toolbar"><div class="segmented" id="view-controls"><button data-view="whole" class="active">整体</button><button data-view="exploded">拆解</button><button data-view="cutaway">剖面</button></div><div class="toolbar-actions"><button id="auto-rotate" title="自动旋转" aria-label="自动旋转" aria-pressed="false">↻</button><button id="reset-camera" title="恢复视角" aria-label="恢复视角">⌖</button><button id="fullscreen" title="全屏观察" aria-label="全屏观察">⛶</button></div></div>
+        <div id="viewport"><div id="loading" role="status">正在搭建古船模型…</div></div>
+        <div class="scene-caption"><span class="location-mark">⌁</span><div><strong>宋船结构教学模型</strong><small>以泉州湾宋代海船为文化原型，尺寸与部件安排为教学设定</small></div><span class="model-tag" id="scene-tag">结构观察</span></div>
+        <div class="compass" aria-hidden="true"><span>艏</span><i>↑</i><small>艉</small></div>
+        <div class="scene-hint"><span>↔ 拖动旋转</span><span>⊕ 滚轮 / 双指缩放</span><span>◎ 点击构件</span></div>
+        <div class="scene-legend"><span><i class="wood"></i>船体构件</span><span><i class="teal"></i>水密舱壁</span><span><i class="orange"></i>货物</span></div>
+      </section>
+      <aside id="panel" class="panel"></aside>
+      <section id="lower-content" class="lower-content"></section>
+    </div>
+    <section id="full-page" hidden></section>
+    <div class="journey" aria-label="学习流程"><span class="journey-label">一场造船之旅</span><button data-page="exhibit"><b>01</b> 认识原型</button><i>—</i><button data-page="workshop"><b>02</b> 拼装配置</button><i>—</i><button data-page="test"><b>03</b> 试验观察</button><i>—</i><button data-page="library"><b>04</b> 理解原理</button><i>—</i><button data-page="results"><b>05</b> 留下手记</button></div>
+  </main>
+  <footer><span>海丝造船坊 <i> / </i> 让古老的造船智慧，在手中被看见。</span><button id="about">模型、参数与资料说明 ↗</button></footer>
+  <dialog id="modal"><div id="modal-content"></div><button class="dialog-close" aria-label="关闭弹窗">×</button></dialog>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <noscript>此应用需要启用 JavaScript 才能显示三维模型与进行试验。</noscript>
+  <script type="module" src="./src/app.js"></script>
+</body>
+</html>
