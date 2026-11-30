@@ -1,13 +1,21 @@
 import assert from 'node:assert/strict';
 import {fork,spawn} from 'node:child_process';
-import {mkdir,mkdtemp,readFile,writeFile} from 'node:fs/promises';
+import {mkdir,mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
+import {measureTrial} from './qa-trial-benchmark.mjs';
 
 const root=path.resolve(process.argv[2]??process.cwd());
 const artifacts=path.resolve(process.env.HAISI_QA_OUTPUT??'output/r78');
 const software=process.env.HAISI_QA_SOFTWARE==='1';
 const glOnly=process.env.HAISI_QA_WEBGL==='1';
+const benchmark=process.env.HAISI_QA_BENCHMARK==='1';
+const attachedPort=process.env.HAISI_QA_CDP_PORT;
+const testPort=Number(process.env.HAISI_QA_HTTP_PORT??0);
+assert(!attachedPort||(benchmark&&!software&&/^\d{1,5}$/.test(attachedPort)&&Number(attachedPort)>0&&Number(attachedPort)<65536),
+ 'HAISI_QA_CDP_PORT requires benchmark mode and a local CDP port');
+assert(Number.isInteger(testPort)&&testPort>=0&&testPort<65536,'Invalid HAISI_QA_HTTP_PORT');
+assert(!attachedPort||testPort>0,'Set HAISI_QA_HTTP_PORT to the port forwarded to the test device');
 await mkdir(artifacts,{recursive:true});
 const linux=process.platform==='linux';
 const chromePath=process.env.CHROME_PATH??(linux?'chromium':'C:/Program Files/Google/Chrome/Application/chrome.exe');
@@ -15,22 +23,37 @@ const browserFlags=linux?['--no-sandbox','--disable-dev-shm-usage']:[];
 if(software)browserFlags.push('--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-gpu-watchdog');
 if(software&&!glOnly)browserFlags.push('--use-webgpu-adapter=swiftshader');
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
-const profile=await mkdtemp(path.join(tmpdir(),'haisi-fsr-'));
+const profile=attachedPort?null:await mkdtemp(path.join(tmpdir(),'haisi-fsr-'));
 const server=fork(path.join(root,'server.mjs'),[],{cwd:root,execArgv:[],windowsHide:true,
- env:{...process.env,HOST:'127.0.0.1',PORT:'0',HAISI_PORTABLE:'1'},stdio:['ignore','ignore','inherit','ipc']});
-let chrome,ws;
-try{
- const {port}=await new Promise((resolve,reject)=>{server.once('message',resolve);server.once('error',reject);});
- chrome=spawn(chromePath,['--headless=new','--remote-debugging-port=0',`--user-data-dir=${profile}`,
-  '--enable-unsafe-webgpu','--enable-dawn-features=allow_unsafe_apis','--no-first-run',...browserFlags,'about:blank'],
-  {windowsHide:true,stdio:'ignore'});
- let debugPort;
- for(let i=0;i<100&&!debugPort;i++){
-  try{debugPort=Number((await readFile(path.join(profile,'DevToolsActivePort'),'utf8')).split('\n')[0]);}catch{await pause(100);}
+ env:{...process.env,HOST:'127.0.0.1',PORT:String(testPort),HAISI_PORTABLE:'1'},stdio:['ignore','ignore','inherit','ipc']});
+let chrome,ws,attachedTab;
+async function run(){
+ const {port}=await new Promise((resolve,reject)=>{
+  server.once('message',resolve);server.once('error',reject);
+  server.once('exit',code=>reject(Error(`QA server stopped before startup (${code})`)));
+ });
+ let debugPort=Number(attachedPort);
+ if(!attachedPort){
+  chrome=spawn(chromePath,['--headless=new','--remote-debugging-port=0',`--user-data-dir=${profile}`,
+   '--enable-unsafe-webgpu','--enable-dawn-features=allow_unsafe_apis','--no-first-run',...browserFlags,'about:blank'],
+   {windowsHide:true,stdio:'ignore'});
+  for(let i=0;i<100&&!debugPort;i++){
+   try{debugPort=Number((await readFile(path.join(profile,'DevToolsActivePort'),'utf8')).split('\n')[0]);}catch{await pause(100);}
+  }
  }
  assert(debugPort,'Chrome startup');
- const tabs=await(await fetch(`http://127.0.0.1:${debugPort}/json/list`)).json();
- ws=new WebSocket(tabs.find(t=>t.type==='page').webSocketDebuggerUrl);
+ const endpoint=`http://127.0.0.1:${debugPort}`;
+ let tab;
+ if(attachedPort){
+  const response=await fetch(`${endpoint}/json/new?about:blank`,{method:'PUT'});
+  assert(response.ok,`Could not open a dedicated benchmark tab (${response.status})`);
+  tab=await response.json();
+  attachedTab={endpoint,id:tab.id};
+ }else{
+  const tabs=await(await fetch(`${endpoint}/json/list`)).json();
+  tab=tabs.find(t=>t.type==='page');
+ }
+ ws=new WebSocket(tab.webSocketDebuggerUrl);
  await new Promise((resolve,reject)=>{ws.onopen=resolve;ws.onerror=reject;});
  let sequence=0;
  const pending=new Map(),errors=[];
@@ -55,7 +78,10 @@ try{
   do{if(await evaluate(expression))return;await pause(100);}while(Date.now()<deadline);
   throw Error(`${expression} failed: ${JSON.stringify(errors)}`);
  };
- const goto=pathname=>call('Page.navigate',{url:`http://127.0.0.1:${port}${pathname}`});
+ const goto=async pathname=>{
+  const result=await call('Page.navigate',{url:`http://127.0.0.1:${port}${pathname}`});
+  assert(!result.errorText,result.errorText);
+ };
  const shot=async name=>writeFile(path.join(artifacts,`${name}.jpg`),
   Buffer.from((await call('Page.captureScreenshot',{format:'jpeg',quality:85})).data,'base64'));
  const grab=()=>evaluate(`(async()=>{const {ShipWorld}=await import('./game/world.js');const animate=ShipWorld.prototype.animate;
@@ -147,13 +173,55 @@ try{
     return {below,above,hull:await render(1.5)};
   }finally{target.dispose();atlas.dispose();geometry.dispose();water.dispose();}
 })()`);
+ const launchFFT=()=>evaluate(`document.querySelector('#launch').click();document.querySelector('#launch-wind').value='23';document.querySelector('#launch-model').value='spectrum';document.querySelector('#confirm-launch').click();`);
  await call('Runtime.enable');await call('Page.enable');await call('Log.enable');
+ if(benchmark){
+  if(!attachedPort){
+   await call('Emulation.setDeviceMetricsOverride',{width:430,height:740,deviceScaleFactor:2,mobile:true});
+   await call('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:2});
+  }
+  const runs=[];
+  for(const [name,upscale,temporalTrial] of [['native','off',false],['fsr1','balanced',false],['temporal','balanced',true]]){
+   if(temporalTrial&&glOnly)continue;
+   await goto('/home.html');
+   await waitFor(`location.pathname==='/home.html' && document.readyState==='complete'`);
+   await evaluate(`localStorage.setItem('haisi-settings-v1',${JSON.stringify(JSON.stringify({graphics:'low',waterEffects:'high',fps:60,upscale,temporalTrial}))});`);
+   await goto('/?play=1&qa=1');
+   await waitFor('!!document.querySelector("#launch") && !document.querySelector("#loading")');
+   await grab();await offscreen();
+   await launchFFT();
+   await waitFor('qaWorld.trial?.environment.oceanModel==="spectrum"');
+   if(temporalTrial)await waitFor('!navigator.gpu || qaWorld.temporalTrialFailed || (qaWorld.temporalTrial && !qaWorld.temporalTrial.canvas.hidden)');
+   // Warm up after the requested renderer has initialized. Use the real phone
+   // screen and regular animation loop without changing its refresh rate.
+   await pause(3000);
+   const active=await evaluate(`qaWorld.temporalTrial && !qaWorld.temporalTrial.canvas.hidden?'webgpu':qaWorld.upscaler.input&&qaWorld.upscaler.spatial?'fsr1':'native'`);
+   const measurement=await evaluate(`(${measureTrial.toString()})(10000)`);
+   runs.push({requested:name,active,...measurement});
+  }
+  const browser=await evaluate(`({userAgent:navigator.userAgent,screen:[screen.width,screen.height],
+   devicePixelRatio,secureContext:isSecureContext,webgpuExposed:!!navigator.gpu})`);
+  const report={source:attachedPort?'attached-browser':software?'software-emulation':'desktop-mobile-emulation',
+   browser,configuration:{wind:23,ocean:'spectrum',quality:'low',waterEffects:'high',fpsLimit:60,warmupMs:3000},runs,errors};
+  await writeFile(path.join(artifacts,'trial-benchmark.json'),JSON.stringify(report,null,2)+'\n');
+  console.log(JSON.stringify(report));
+  assert(runs.every(run=>run.visible&&run.stableSize&&run.animationFrameMs.count>0),
+   'Keep the benchmark tab in the foreground and keep the device orientation fixed');
+  for(const run of runs){
+   const backend=run.active==='webgpu'?'webgpu':'webgl';
+   const otherBackend=backend==='webgpu'?'webgl':'webgpu';
+   assert(run.frames[backend].count>0&&!run.frames[otherBackend].count,
+    `The ${run.requested} run did not stay on ${run.active}`);
+  }
+  assert.deepEqual(errors,[]);
+  return;
+ }
  await call('Emulation.setDeviceMetricsOverride',{width:software?540:1090,height:software?500:720,deviceScaleFactor:1,mobile:false});
  await goto('/home.html');await waitFor('document.readyState==="complete"');
  await evaluate(`localStorage.setItem('haisi-settings-v1',JSON.stringify({graphics:'low',waterEffects:'high',fps:30,upscale:'balanced',temporalTrial:${!glOnly},diffuseBounce:${glOnly}}));`);
  await goto('/?play=1&qa=1');await waitFor('!document.querySelector("#loading")');await grab();await offscreen();
  const launch=async()=>{
-  await evaluate(`document.querySelector('#launch').click();document.querySelector('#launch-wind').value='23';document.querySelector('#launch-model').value='spectrum';document.querySelector('#confirm-launch').click();`);
+  await launchFFT();
   await waitFor(glOnly?'qaWorld.trial && qaWorld.upscaler.input && qaWorld.water.fields?.sea.length':
    'qaWorld.temporalTrial?.last && !qaWorld.temporalTrial.canvas.hidden');
  };
@@ -233,4 +301,14 @@ try{
   console.log(JSON.stringify({path:software?'WebGPU offscreen':'WebGPU',desktop,mobile,water,effects,errors}));
  }
  assert.deepEqual(errors,[]);
-}finally{ws?.close();chrome?.kill();server.kill();}
+}
+try{await run();}finally{
+ ws?.close();
+ if(attachedTab)await fetch(`${attachedTab.endpoint}/json/close/${encodeURIComponent(attachedTab.id)}`).catch(()=>{});
+ server.kill();
+ if(chrome?.pid&&chrome.exitCode===null&&chrome.signalCode===null){
+  const exited=new Promise(resolve=>chrome.once('exit',resolve));
+  chrome.kill();await exited;
+ }
+ if(profile)await rm(profile,{recursive:true,force:true,maxRetries:3});
+}
