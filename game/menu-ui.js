@@ -25,14 +25,15 @@ export function installGameMenu(api) {
         ${field('waterEffects','水面特效',[['auto','跟随画质'],['low','流畅 · 轻量波纹'],['standard','标准 · 水线泡沫'],['high','高 · 多尺度波纹与飞沫'],['ultra','极致 · 精细波纹与飞沫']])}
         ${field('graphics','画质预设',[['auto','自动'],['low','流畅'],['standard','标准'],['high','高'],['ultra','极致']])}
         ${field('scale','输出分辨率',[['0','跟随画质'],['0.75','75%'],['1','100%'],['1.25','125%'],['1.65','165%'],['2','200%']])}
-        ${field('upscale','FSR 1 超分辨率',upscaleChoices)}
+        ${field('upscale','超分辨率档位',upscaleChoices)}
         <p data-upscale-help>百分比为三维场景相对输出的单边渲染比例。菜单文字保持原有清晰度。</p>
-        <label class="setting-row"><span>WebGPU 时域超分试航（实验）</span><input name="temporalTrial" type="checkbox"></label>
-        <p>自由海试中尝试 FSR 2/3 架构的时域重建，沿用上方档位。实验海面和光影较简化。剖面、教学对照或设备不支持时使用原画面链路。</p>
+        <label class="setting-row"><span>时域超分（WebGPU 试航）</span><input name="temporalTrial" type="checkbox"></label>
+        <p data-temporal-help>自由海试可用开源 pmndrs 实现的 FSR 2/3 风格时域超分。实验海面和光影较简化。其他场景、剖面和教学对照沿用 WebGL 画面链路。</p>
         ${field('fps','渲染帧率上限',[['0','跟随预设'],['30','30 帧'],['60','60 帧'],['120','120 帧']])}
         <details class="setting-details"><summary>光照与材质</summary>
         ${field('shadow','阴影',[['auto','跟随预设'],['off','关闭'],['low','1024'],['high','2048']])}
         ${field('ambientOcclusion','环境光遮蔽（SSAO）',[['auto','跟随预设'],['off','关闭'],['standard','标准'],['high','精细']])}
+        <label class="setting-row"><span>屏幕空间漫反射间接光（WebGL）</span><input name="diffuseBounce" type="checkbox"></label>
         ${field('materialDetail','表面材质',[['auto','跟随预设'],['basic','基础'],['hd','高清 + 法线'],['relief','高清 + 法线 + 视差']])}
         <p>SSAO 加深结构相接处的环境阴影。视差在近距离改变木纹的可见深度。</p>
         ${field('lighting','水面光线渲染',[['auto','跟随预设'],['standard','标准'],['optical','屏幕空间追踪']])}
@@ -85,7 +86,8 @@ export function installGameMenu(api) {
       </div><details class="menu-credits"><summary>第三方组件许可</summary>
        <p><a href="./vendor/THREE-LICENSE.txt" target="_blank" rel="noopener noreferrer">Three.js</a>
        · <a href="./vendor/CANNON-LICENSE.txt" target="_blank" rel="noopener noreferrer">cannon-es</a>
-       · <a href="./vendor/FSR1-LICENSE.txt" target="_blank" rel="noopener noreferrer">FSR 1</a></p>
+       · <a href="./vendor/FSR1-LICENSE.txt" target="_blank" rel="noopener noreferrer">FSR 1</a>
+       · <a href="./vendor/webgpu/PMNDRS-LICENSE.txt" target="_blank" rel="noopener noreferrer">pmndrs/upscaler</a></p>
       </details>`;
   }
 
@@ -102,11 +104,14 @@ export function installGameMenu(api) {
       if (input.type === 'checkbox') input.checked = value;
       else input.value = String(value);
     }
+    const temporalHelp=form.querySelector('[data-temporal-help]');
+    const temporalDescription=temporalHelp.textContent;
     const updateUpscaleStatus=()=>{
       const supported=api.upscaleSupported();
       form.elements.upscale.disabled=!supported&&!navigator.gpu;
       form.elements.temporalTrial.disabled=!navigator.gpu;
-      if(!supported)form.querySelector('[data-upscale-help]').textContent='当前图形设备使用原始画面。FSR 1 需要支持浮点颜色缓冲的 WebGL 2。';
+      temporalHelp.textContent=api.temporalFailed()?'此浏览器未能启动 WebGPU 时域超分，本次使用 WebGL 画面。':temporalDescription;
+      form.querySelector('[data-upscale-help]').textContent=supported?'WebGL 使用 FSR 1。百分比为场景相对输出的单边渲染比例。':navigator.gpu?'当前设备的 WebGL 使用原始分辨率。自由海试可尝试 WebGPU 时域超分。':'当前图形设备使用原始分辨率。';
     };
     updateUpscaleStatus();
     fftSettings.hidden=api.settings().oceanModel!=='spectrum';

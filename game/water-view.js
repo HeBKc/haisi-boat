@@ -95,7 +95,7 @@ export class WaterView {
     this.shared.detail.value=Number(graphics.detail&&graphics.effects);
     this.uniforms.detail.value=Number(graphics.water.detail>=2&&graphics.effects);
     this.shared.optical.value=Number(graphics.optics);
-    if(!graphics.optics&&!graphics.shafts&&graphics.ambientOcclusion==='off'&&this.target){
+    if(!graphics.optics&&!graphics.shafts&&graphics.ambientOcclusion==='off'&&!graphics.diffuseBounce&&this.target){
       this.target.dispose();
       this.target=null;
       this.shared.sceneDepth.value=this.shared.sceneColor.value=null;
@@ -275,13 +275,29 @@ export class WaterView {
     }
     if(!trial){this.ocean.position.set(0,0,0);return;}
     this.ocean.position.set(trial.position[0],0,trial.position[2]);
+    this.updateInterior(trial);
+  }
+
+  updateInterior(trial) {
+    const u=this.uniforms;
     this.updateAtlas(trial);
-    if(u.hullCount.value>1){
+    if(this.shared.hullCount.value>1){
       matrixFor(trial,HULL,u.hullInverse.value);
       this.updateHullCaps(trial);
     }
     this.fields.sea.forEach((field,i)=>matrixFor(trial,field.owner,u.fieldInverse.value[i]));
     this.updateTimberCaps(trial);
+  }
+
+  updateFloatBounds() {
+    for(const [i,part] of this.floats.entries()){
+      const node=this.world.partNodes.get(part.id);
+      if(!node)continue;
+      node.updateWorldMatrix(true,false);
+      // Dimensions are already scaled. Invert the rigid transform only.
+      this.uniforms.floatInverse.value[i].extractRotation(node.matrixWorld)
+        .setPosition(node.getWorldPosition(this.floatPosition??=new T.Vector3())).invert();
+    }
   }
 
   updateSpray(trial,elapsed) {
@@ -290,13 +306,7 @@ export class WaterView {
     const u=this.uniforms;
     u.wakeLength.value=design&&design.hull.enabled!==false?design.hull.length:grid?grid.n[0]*grid.resolution:0;
     if(u.wakeLength.value>0&&u.shoreMotion.value>.24)u.wakeInverse.value.copy(boat.matrixWorld).invert();
-    for(const [i,part] of this.floats.entries()){
-      const node=this.world.partNodes.get(part.id);
-      if(!node)continue;
-      node.updateWorldMatrix(true,false);
-      // Dimensions are already scaled. Invert the rigid transform only.
-      u.floatInverse.value[i].extractRotation(node.matrixWorld).setPosition(node.getWorldPosition(this.floatPosition??=new T.Vector3())).invert();
-    }
+    this.updateFloatBounds();
     this.spray.update(trial,elapsed,trial?.environment||this.dockEnvironment,
       this.uniforms.waveOffset.value,this.shared.lightDirection.value);
   }
@@ -349,7 +359,7 @@ export class WaterView {
       u.oceanFogRange.value.set(fog.near||0,fog.far||1,fog.density||0);
     }
     const beams=!output&&this.world.shafts?.locate(camera);
-    const needsColor=this.shared.optical.value||beams;
+    const needsColor=this.shared.optical.value||beams||ambientOcclusion.bounce;
     if(!needsColor&&!ambientOcclusion.enabled){
       renderer.setRenderTarget(output);
       renderer.render(scene,camera);

@@ -153,8 +153,11 @@ export function spectralHeight(environment,x,z,time) {
 export function spectralSampler(environment,time) {
   const {bands,blend}=spectralFrame(environment,time);
   const [[ax,az,a],[bx,bz,b]]=spectralWarp;
-  return (x,z)=>{
+  return (x,z,swellWeight=1,windWeight=1)=>{
+    if(!swellWeight&&!windWeight)return 0;
     const u=x+a*Math.sin(ax*x+az*z),v=z+b*Math.sin(bx*x+bz*z);
-    return sampleBand(bands[0],u,v,blend)+sampleBand(bands[1],u,v,blend);
+    const swell=swellWeight?sampleBand(bands[0],u,v,blend)*swellWeight:0;
+    const wind=windWeight?sampleBand(bands[1],u,v,blend)*windWeight:0;
+    return swell+wind;
   };
 }

@@ -538,7 +538,7 @@ workbenchControls=installWorkbenchControls({world,design:()=>design,selectedPart
 organizeViewTools();
 updateWaveSettings();
 let resumeFromMenu;
-const menu=installGameMenu({lesson:lessonId,inTrial:()=>!!trial,settings:()=>settings,upscaleSupported:()=>world.upscaler.supported,apply(next){
+const menu=installGameMenu({lesson:lessonId,inTrial:()=>!!trial,settings:()=>settings,upscaleSupported:()=>world.upscaler.supported,temporalFailed:()=>world.temporalTrialFailed,apply(next){
  settings=next;storePreferences(next);world.setQuality(next);updateWaveSettings();
 },beforeOpen(){
  keys.clear();

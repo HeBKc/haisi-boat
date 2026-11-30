@@ -41,9 +41,11 @@ uniform bool contactAOEnabled;
 `;
 const applyAO=`
   if(contactAOEnabled){
-    float contact=texture2D(contactAO,gl_FragCoord.xy/contactAOScreen).r;
+    vec4 localLighting=texture2D(contactAO,gl_FragCoord.xy/contactAOScreen);
+    float contact=localLighting.a;
     reflectedLight.indirectDiffuse*=contact;
     reflectedLight.indirectSpecular*=mix(.46,1.,contact);
+    reflectedLight.indirectDiffuse+=localLighting.rgb*diffuseColor.rgb*(1.-metalnessFactor);
   }
 `;
 
