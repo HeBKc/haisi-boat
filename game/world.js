@@ -74,13 +74,18 @@ export class ShipWorld{
  drawConnections(graph,enabled){if(this.connectionGroup){disposeGroup(this.connectionGroup);this.connectionGroup=null;}if(!enabled||this.trial)return;this.connectionGroup=new T.Group();this.boat.add(this.connectionGroup);const positions=[],colors=[];for(const e of graph.edges){const child=this.design.parts.find(p=>p.id===e.b),parent=this.design.parts.find(p=>p.id===e.a);const a=e.a===HULL?e.point:parent.position,b=child.position;positions.push(...a,...b);const color=new T.Color(graph.root.includes(child.id)?'#92d6a6':'#e9a174');colors.push(color.r,color.g,color.b,color.r,color.g,color.b);}const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));const lines=new T.LineSegments(geo,new T.LineBasicMaterial({vertexColors:true,depthTest:false,transparent:true,opacity:.8}));lines.renderOrder=50;this.connectionGroup.add(lines);for(const id of graph.loose){const p=this.design.parts.find(p=>p.id===id);mesh(new T.SphereGeometry(.13,8,6),new T.MeshBasicMaterial({color:'#ec9d72',depthTest:false}),this.connectionGroup,p.position);}}
  makeSky(){
   this.sky=new T.Mesh(new T.SphereGeometry(1400,40,24),new T.ShaderMaterial({
-   side:T.BackSide,depthWrite:false,uniforms:{detail:this.water.shared.detail,atmosphere:this.water.shared.atmosphere,time:this.water.shared.time,lightDirection:this.water.shared.lightDirection,skyPanorama:this.water.shared.skyPanorama,skyPanoramaBlend:this.water.shared.skyPanoramaBlend},
+   side:T.BackSide,depthWrite:false,uniforms:{detail:this.water.shared.detail,atmosphere:this.water.shared.atmosphere,trialGrade:this.water.shared.trialGrade,time:this.water.shared.time,lightDirection:this.water.shared.lightDirection,skyPanorama:this.water.shared.skyPanorama,skyPanoramaBlend:this.water.shared.skyPanoramaBlend},
    vertexShader:'varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
    fragmentShader:`varying vec3 p;uniform float detail;uniform float time;uniform vec3 lightDirection;
 ${skyDetail}
 void main(){vec3 ray=normalize(p);vec3 c;
 if(detail>.5||atmosphere>.5)c=detailedSky(ray,lightDirection,time);
 else c=clearSky(ray,lightDirection)+sunDisk(ray,lightDirection);
+if(trialGrade>.5){
+  vec3 base=trialReflectionSky(ray,lightDirection);
+  float clouds=skyPanoramaBlend>.5||(detail<.5&&atmosphere<.5)?0.:cloudCover(ray,time);
+  c=mix(base,min(c,vec3(1.25)),clouds*.44)+trialSun(ray,lightDirection);
+}
 gl_FragColor=vec4(c,1.);
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
@@ -227,7 +232,7 @@ gl_FragColor=vec4(c,1.);
   this.events.transform?.(this.selection,node);
   this.events.transformEnd?.();
  }
- setTrial(trial){this.trial=trial;this.terrain.setTrial(trial);this.syncBuildSite();if(this.buildSite)this.setQuality(this.qualitySettings);this.water.reset(trial);if(this.timberPreview)this.timberPreview.visible=!trial;this.gizmo.detach();if(this.connectionGroup)this.connectionGroup.visible=!trial;this.handleGroup.visible=false;this.outline.visible=false;this.dock.visible=!trial;this.cancelPlace();if(trial){this.boat.position.set(...trial.position);this.boat.quaternion.set(...trial.quaternion);}this.lastTrialPos=trial?[...trial.position]:[0,2.2,0];this.floodTick=0;if(!trial){this.boat.position.set(0,2.2,0);this.boat.rotation.set(0,0,0,'YZX');this.sun.position.copy(this.lightOffset);this.sun.target.position.set(0,0,0);this.setDesign(this.design);this.setShape(this.shapeMode);while(this.damageGroup.children.length)disposeGroup(this.damageGroup.children[0],this.shared);}this.cameraView('perspective');}
+ setTrial(trial){this.trial=trial;this.terrain.setTrial(trial);this.syncBuildSite();this.setQuality(this.qualitySettings);this.water.reset(trial);if(this.timberPreview)this.timberPreview.visible=!trial;this.gizmo.detach();if(this.connectionGroup)this.connectionGroup.visible=!trial;this.handleGroup.visible=false;this.outline.visible=false;this.dock.visible=!trial;this.cancelPlace();if(trial){this.boat.position.set(...trial.position);this.boat.quaternion.set(...trial.quaternion);}this.lastTrialPos=trial?[...trial.position]:[0,2.2,0];this.floodTick=0;if(!trial){this.boat.position.set(0,2.2,0);this.boat.rotation.set(0,0,0,'YZX');this.sun.position.copy(this.lightOffset);this.sun.target.position.set(0,0,0);this.setDesign(this.design);this.setShape(this.shapeMode);while(this.damageGroup.children.length)disposeGroup(this.damageGroup.children[0],this.shared);}this.cameraView('perspective');}
  updateTrialVisual(){const s=this.trial;if(!s)return;const prev=new T.Vector3(...this.lastTrialPos),pos=new T.Vector3(...s.position),delta=pos.clone().sub(prev);this.boat.position.copy(pos);this.boat.quaternion.set(...s.quaternion);if(this.follow){this.controls.target.add(delta);this.camera.position.add(delta);}this.lastTrialPos=[...s.position];this.sun.position.copy(pos).add(this.lightOffset);this.sun.target.position.copy(pos);this.cgMarker.position.set(...(s.cg||s.stats.cg));
   if(++this.floodTick%12===1){
    while(this.damageGroup.children.length)disposeGroup(this.damageGroup.children[0],this.shared);for(const h of s.holes){const ring=mesh(new T.SphereGeometry(.17,10,8),new T.MeshBasicMaterial({color:'#ff7353'}),this.damageGroup,h.local);ring.scale.set(1,1,.4);}
@@ -243,38 +248,48 @@ gl_FragColor=vec4(c,1.);
  }
  drawTimberVolume(result,enabled){if(this.timberPreview){disposeGroup(this.timberPreview);this.timberPreview=null;}if(!enabled||this.trial)return;const group=new T.Group();this.timberPreview=group;this.boat.add(group);for(const c of result.chambers){const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.Float32BufferAttribute(c.surface,3));const shell=mesh(geometry,new T.MeshBasicMaterial({color:'#70c4bd',side:T.DoubleSide,transparent:true,opacity:.22,depthTest:false,depthWrite:false}),group);shell.renderOrder=45;for(const p of c.rim){const mark=mesh(new T.SphereGeometry(.055,7,5),new T.MeshBasicMaterial({color:'#e4bc68',depthTest:false}),group,p);mark.renderOrder=46;}}}
  setQuality(settings,mobile){applyWorldQuality(this,settings,mobile);}
+ recordTemporalFailure(engine,error){
+  this.unavailableTemporalEngines??=new Set();
+  this.unavailableTemporalEngines.add(engine);
+  console.warn(`WebGPU temporal sea trial (${engine}) unavailable`,error);
+ }
  tryTemporalTrial(timestamp){
   if(!this.temporalTrialEnabled||!this.trial||this.temporalComparison||this.cutaway||this.xray){
    this.temporalTrial?.hide();
    return false;
   }
+  const requested=this.qualitySettings.temporalEngine;
+  const engine=this.unavailableTemporalEngines?.has(requested)?'pmndrs':requested;
+  if(this.temporalTrial&&this.temporalTrial.engine!==engine){
+   const previous=this.temporalTrial;
+   this.temporalTrial=null;
+   previous.dispose();
+  }
   if(this.temporalTrial){
+   const active=this.temporalTrial;
    try{
-    return this.temporalTrial.render(this.graphics.upscaleRatio,timestamp);
+    return active.render(this.graphics.upscaleRatio,timestamp);
    }catch(error){
-    this.temporalTrial.dispose();
     this.temporalTrial=null;
-    this.temporalTrialFailed=true;
-    console.warn('WebGPU temporal sea trial fell back to WebGL',error);
+    active.dispose();
+    this.recordTemporalFailure(engine,error);
    }
-  }else if(!this.temporalTrialPending&&!this.temporalTrialFailed&&navigator.gpu){
+  }else if(!this.temporalTrialPending&&!this.unavailableTemporalEngines?.has(engine)&&navigator.gpu){
    this.temporalTrialPending=import('./temporal-trial.js').then(async({TemporalTrial})=>{
-    const next=await TemporalTrial.create(this);
+    const next=await TemporalTrial.create(this,engine);
     try{
      next.resize(this.graphics.upscaleRatio);
      await next.start();
+     if(!this.temporalTrialEnabled||!this.trial||this.qualitySettings.temporalEngine!==requested){next.dispose();return;}
      this.temporalTrial=next;
-     next.renderer.backend.device.lost.then(()=>{
+     next.renderer.backend.device.lost.then(info=>{
       if(this.temporalTrial!==next)return;
       this.temporalTrial=null;
-      this.temporalTrialFailed=true;
       next.dispose();
+      this.recordTemporalFailure(engine,info.message);
      });
     }catch(error){next.dispose();throw error;}
-   }).catch(error=>{
-    this.temporalTrialFailed=true;
-    console.warn('WebGPU temporal sea trial unavailable',error);
-   }).finally(()=>{this.temporalTrialPending=null;});
+   }).catch(error=>this.recordTemporalFailure(engine,error)).finally(()=>{this.temporalTrialPending=null;});
   }
   return false;
  }

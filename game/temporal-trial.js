@@ -5,25 +5,49 @@ import {significantWaveHeight,spectralSampler} from './spectral-ocean.js';
 import {wave} from './water-waves.js';
 import {oceanAxis,liquidBoundary} from './water-geometry.js';
 import {waterMaterial,liquidUniforms,TemporalSpray} from './temporal-water.js';
+import {createTrialSky} from './temporal-look.js';
+import {TemporalReflections} from './temporal-reflections.js';
 
 export class TemporalTrial{
-  static async create(world){
-    const renderer=new T.WebGPURenderer({antialias:false,powerPreference:world.mobileGraphics?'low-power':'high-performance'});
+  static async create(world,engine='pmndrs'){
+    const options={antialias:false,powerPreference:world.mobileGraphics?'low-power':'high-performance'};
+    let fidelity,FidelityUpscaler,renderer,pass;
     try{
+      if(engine!=='pmndrs'){
+        const bridge=await import('./fidelity-upscaler.js');
+        FidelityUpscaler=bridge.FidelityUpscaler;
+        fidelity=await bridge.requestFidelity(engine);
+        options.device=fidelity.gpu_device();
+      }
+      renderer=new T.WebGPURenderer(options);
       await renderer.init();
       if(!renderer.backend.isWebGPUBackend)throw Error('WebGPU unavailable');
-      return new TemporalTrial(world,renderer);
-    }catch(error){renderer.dispose();throw error;}
+      pass=new UpscalePass(renderer,{shareVelocityMatrix:!fidelity});
+      if(fidelity){
+        pass.upscaler.dispose();
+        pass.upscaler=new FidelityUpscaler(renderer,fidelity,engine);
+      }
+      if(!fidelity)pass.applySettings({autoExposure:false});
+      return new TemporalTrial(world,renderer,pass,engine,options.device);
+    }catch(error){
+      pass?.dispose();
+      if(!pass)fidelity?.free();
+      renderer?.dispose();
+      options.device?.destroy();
+      throw error;
+    }
   }
 
-  constructor(world,renderer){
+  constructor(world,renderer,pass,engine,ownedDevice){
     this.world=world;
     this.renderer=renderer;
+    this.engine=engine;
+    this.ownedDevice=ownedDevice;
     this.onGPUError=({error})=>{this.failed=error;};
     renderer.backend.device.addEventListener('uncapturederror',this.onGPUError);
     this.renderer.toneMapping=T.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure=world.renderer.toneMappingExposure;
-    this.pass=new UpscalePass(renderer);
+    this.pass=pass;
     this.canvas=renderer.domElement;
     this.canvas.className='temporal-trial-canvas';
     this.canvas.hidden=true;
@@ -32,7 +56,6 @@ export class TemporalTrial{
     world.host.appendChild(this.canvas);
 
     this.scene=new T.Scene();
-    this.scene.background=new T.Color('#91aebb');
     this.scene.fog=new T.Fog('#9aafb1',700,2800);
     this.camera=new T.PerspectiveCamera();
     this.pairs=new Map();
@@ -65,7 +88,8 @@ export class TemporalTrial{
     this.boundaries=waterMaterial();
     this.ocean=new T.Mesh(patch,this.boundaries.water);
     this.ocean.frustumCulled=false;
-    this.scene.add(this.ocean);
+    this.sky=createTrialSky(this.boundaries.lightDirection);
+    this.scene.add(this.ocean,this.sky);
     this.spray=new TemporalSpray(renderer,this.scene,world.water.spray);
   }
 
@@ -80,6 +104,7 @@ export class TemporalTrial{
   hide(){
     if(this.canvas.hidden&&!this.trial)return;
     this.canvas.hidden=true;
+    this.updateReflections(false);
     this.reset();
   }
 
@@ -88,6 +113,10 @@ export class TemporalTrial{
     this.renderer.backend.device.removeEventListener('uncapturederror',this.onGPUError);
     this.canvas.remove();
     this.spray.dispose();
+    this.reflections?.dispose();
+    this.boundaries.reflection.emptyReflection.dispose();
+    this.sky.material.dispose();
+    this.sky.geometry.dispose();
     this.pass.dispose();
     this.ocean.geometry.dispose();
     this.ocean.material.dispose();
@@ -96,6 +125,7 @@ export class TemporalTrial{
     this.boundaries.field.atlas.value.dispose();
     for(const copy of this.materials.values())copy.dispose();
     this.renderer.dispose();
+    this.ownedDevice?.destroy();
   }
 
   resize(ratio){
@@ -242,6 +272,23 @@ export class TemporalTrial{
     }
   }
 
+  updateReflections(enabled=this.world.graphics.temporalHigh){
+    if(enabled===Boolean(this.reflections))return;
+    const {reflection}=this.boundaries;
+    if(enabled){
+      this.reflections=new TemporalReflections(this);
+      reflection.map.value=this.reflections.result.texture;
+      this.scene.fogNode=this.reflections.fog;
+    }else{
+      reflection.map.value=reflection.emptyReflection;
+      this.scene.fogNode=null;
+      this.reflections.dispose();
+      this.reflections=null;
+    }
+    reflection.enabled.value=enabled;
+    this.pass.upscaler.resetHistory();
+  }
+
   updateOceanNormals(){
     const {position,normal}=this.ocean.geometry.attributes;
     const axis=this.axis,stride=axis.length,last=stride-1;
@@ -264,15 +311,19 @@ export class TemporalTrial{
     this.resize(ratio);
     const {world,camera,ambient,sun,fill,ocean}=this;
     const trial=world.trial;
-    const cameraCut=this.view!==world.view||this.trial!==trial||now-this.last>400;
+    const cameraCut=this.view!==world.view||this.trial!==trial||this.sunElevation!==world.sunElevation||now-this.last>400;
     if(cameraCut)this.reset();
     this.view=world.view;
+    this.sunElevation=world.sunElevation;
     this.trial=trial;
+    this.renderer.toneMappingExposure=world.renderer.toneMappingExposure;
+    this.scene.fog.color.copy((world.scene.fog??world.openWaterFog).color);
     camera.position.copy(world.camera.position);
     camera.quaternion.copy(world.camera.quaternion);
     camera.near=world.camera.near;camera.far=Math.min(12000,world.camera.far);
     camera.fov=world.camera.fov;camera.aspect=world.camera.aspect;
     camera.updateProjectionMatrix();
+    this.sky.position.copy(camera.position);
     for(const [light,source] of [[ambient,world.ambient],[sun,world.sun],[fill,world.waterFill]]){
       light.position.copy(source.position);light.color.copy(source.color);light.intensity=source.intensity;
       light.visible=source.visible;
@@ -311,6 +362,8 @@ export class TemporalTrial{
     const warming=this.canvas.hidden;
     if(warming)device.pushErrorScope('validation');
     try{
+      this.updateReflections();
+      this.reflections?.render(this);
       this.spray.update(this.pass,camera);
       this.pass.renderScene(this.scene,camera,this.last?Math.min(.1,(now-this.last)/1000):1/60);
       this.last=now;

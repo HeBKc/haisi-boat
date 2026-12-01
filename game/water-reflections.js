@@ -75,6 +75,7 @@ vec4 traceWaterRay(vec3 origin,vec3 ray,out float reach) {
 vec3 opticalWater(vec3 point,vec3 n,vec3 eye,vec3 light,vec3 tint,bool clouds) {
   vec3 reflection=reflect(-eye,n);
   vec3 sky=clouds?detailedSky(reflection,light,time):clearSky(reflection,light)+sunDisk(reflection,light);
+  if(trialGrade>.5)sky=trialReflectionSky(reflection,light);
   float reflectionPath,refractionPath;
   vec4 reflected=traceWaterRay(point+n*.07,reflection,reflectionPath);
   vec4 refracted=traceWaterRay(point-n*.08,refract(-eye,n,.7519),refractionPath);

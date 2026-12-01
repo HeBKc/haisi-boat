@@ -1,0 +1,15 @@
+[package]
+name = "haisi-fidelity"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+sp-fidelity = { git = "https://github.com/stevepryde/sp-fidelity.git", rev = "a75c7d1c052fa957d1b4155fbb0507364c72f337" }
+sp-fidelity-wgpu = { git = "https://github.com/stevepryde/sp-fidelity.git", rev = "a75c7d1c052fa957d1b4155fbb0507364c72f337" }
+wgpu = { version = "=30.0.1", default-features = false, features = ["webgpu", "wgsl", "std"] }
+wasm-bindgen = "=0.2.129"
+wasm-bindgen-futures = "=0.4.79"

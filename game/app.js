@@ -538,7 +538,13 @@ workbenchControls=installWorkbenchControls({world,design:()=>design,selectedPart
 organizeViewTools();
 updateWaveSettings();
 let resumeFromMenu;
-const menu=installGameMenu({lesson:lessonId,inTrial:()=>!!trial,settings:()=>settings,upscaleSupported:()=>world.upscaler.supported,temporalFailed:()=>world.temporalTrialFailed,apply(next){
+const menu=installGameMenu({lesson:lessonId,inTrial:()=>!!trial,settings:()=>settings,upscaleSupported:()=>world.upscaler.supported,temporalStatus(){
+ const unavailable=world.unavailableTemporalEngines;
+ if(!settings.temporalTrial||!unavailable)return '';
+ if(unavailable.has('pmndrs')&&(settings.temporalEngine==='pmndrs'||unavailable.has(settings.temporalEngine)))return '此浏览器未能启动 WebGPU 时域超分，本次使用 WebGL 画面。';
+ if(unavailable.has(settings.temporalEngine))return '所选算法在此设备上不可用，自由海试将尝试兼容算法。';
+ return '';
+},apply(next){
  settings=next;storePreferences(next);world.setQuality(next);updateWaveSettings();
 },beforeOpen(){
  keys.clear();

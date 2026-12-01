@@ -8,8 +8,12 @@ import {measureTrial} from './qa-trial-benchmark.mjs';
 const root=path.resolve(process.argv[2]??process.cwd());
 const artifacts=path.resolve(process.env.HAISI_QA_OUTPUT??'output/r78');
 const software=process.env.HAISI_QA_SOFTWARE==='1';
+const temporalHigh=process.env.HAISI_QA_TEMPORAL_HIGH==='1';
 const glOnly=process.env.HAISI_QA_WEBGL==='1';
 const benchmark=process.env.HAISI_QA_BENCHMARK==='1';
+const temporalEngine=process.env.HAISI_QA_TEMPORAL_ENGINE??'pmndrs';
+const expectedEngine=process.env.HAISI_QA_EXPECT_TEMPORAL_ENGINE??temporalEngine;
+assert([temporalEngine,expectedEngine].every(engine=>['pmndrs','fsr2','fsr3'].includes(engine)),'Unknown temporal algorithm');
 const attachedPort=process.env.HAISI_QA_CDP_PORT;
 const testPort=Number(process.env.HAISI_QA_HTTP_PORT??0);
 assert(!attachedPort||(benchmark&&!software&&/^\d{1,5}$/.test(attachedPort)&&Number(attachedPort)>0&&Number(attachedPort)<65536),
@@ -22,6 +26,7 @@ const chromePath=process.env.CHROME_PATH??(linux?'chromium':'C:/Program Files/Go
 const browserFlags=linux?['--no-sandbox','--disable-dev-shm-usage']:[];
 if(software)browserFlags.push('--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-gpu-watchdog');
 if(software&&!glOnly)browserFlags.push('--use-webgpu-adapter=swiftshader');
+if(software&&process.env.HAISI_QA_EXTENDED_LIMITS==='1')browserFlags.push('--disable-dawn-features=tiered_adapter_limits');
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const profile=attachedPort?null:await mkdtemp(path.join(tmpdir(),'haisi-fsr-'));
 const server=fork(path.join(root,'server.mjs'),[],{cwd:root,execArgv:[],windowsHide:true,
@@ -69,7 +74,9 @@ async function run(){
   pending.set(id,{resolve,reject,timer});ws.send(JSON.stringify({id,method,params}));
  });
  const evaluate=async expression=>{
-  const info=await call('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});
+  const info=await call('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true}).catch(error=>{
+   throw Error(`${error.message}\n${expression}`);
+  });
   if(info.exceptionDetails)throw Error(info.exceptionDetails.exception?.description??info.exceptionDetails.text);
   return info.result.value;
  };
@@ -86,11 +93,12 @@ async function run(){
   Buffer.from((await call('Page.captureScreenshot',{format:'jpeg',quality:85})).data,'base64'));
  const grab=()=>evaluate(`(async()=>{const {ShipWorld}=await import('./game/world.js');const animate=ShipWorld.prototype.animate;
   await new Promise(resolve=>{ShipWorld.prototype.animate=function(t){ShipWorld.prototype.animate=animate;window.qaWorld=this;resolve();return animate.call(this,t)}});return true})()`);
- const selectUpscale=mode=>evaluate(`(()=>{
+ const changeSetting=(name,value)=>evaluate(`(()=>{
   document.querySelector('#game-menu-open').click();
   document.querySelector('[data-menu-tab=settings]').click();
-  const input=document.querySelector('select[name=upscale]');
-  input.value=${JSON.stringify(mode)};input.dispatchEvent(new Event('change',{bubbles:true}));
+  const input=document.querySelector('[name='+${JSON.stringify(name)}+']');
+  if(input.type==='checkbox')input.checked=${JSON.stringify(value)};
+  else input.value=${JSON.stringify(value)};input.dispatchEvent(new Event('change',{bubbles:true}));
   document.querySelector('[data-menu-action=resume]').click();
  })()`);
  // Headless Linux SwiftShader cannot always share the GPU canvas with the
@@ -104,8 +112,8 @@ async function run(){
     const renderer=this._renderer;
     const target=window.qaTarget??=new T.RenderTarget(2,2,{depthBuffer:false});
     target.setSize(renderer.domElement.width,renderer.domElement.height);
-    renderer.setRenderTarget(target);
-    try{present.call(this);}finally{renderer.setRenderTarget(null);}
+    renderer.setOutputRenderTarget(target);
+    try{present.call(this);}finally{renderer.setOutputRenderTarget(null);}
   };return true;})()`);
  const captureTrial=async name=>{
   if(!software)return shot(name);
@@ -120,6 +128,23 @@ async function run(){
     ctx.putImageData(image,0,0);return canvas.toDataURL().split(',')[1];
   })()`);
   await writeFile(path.join(artifacts,`${name}.png`),Buffer.from(png,'base64'));
+ };
+ const probeLighting=async temporal=>{
+  const lighting=[];
+  for(const [name,sun,view] of [['noon','noon','perspective'],['golden','golden','perspective'],['backlit','golden','sun']]){
+   await changeSetting('sun',sun);
+   const mark=temporal?'qaWorld.temporalTrial.last':'qaWorld.renderAt';
+   const last=await evaluate(`(()=>{qaWorld.cameraView(${JSON.stringify(view)});return ${mark};})()`);
+   await waitFor(`${mark}>${last}${temporal?` && qaWorld.temporalTrial.view===${JSON.stringify(view)}`:''}`);
+   const light=await evaluate('({elevation:qaWorld.sunElevation,gl:qaWorld.renderer.toneMappingExposure,gpu:qaWorld.temporalTrial?.renderer.toneMappingExposure,fill:qaWorld.waterFill.visible})');
+   if(temporal)assert.equal(light.gl,light.gpu);
+   assert(light.fill);
+   lighting.push({name,...light});
+   await (temporal?captureTrial:shot)('r80-'+name);
+  }
+  assert(lighting[0].elevation>lighting[1].elevation && lighting[0].gl<lighting[1].gl);
+  await evaluate("qaWorld.cameraView('perspective')");
+  return lighting;
  };
  const probeWater=()=>evaluate(`(async()=>{
   const T=await import('/vendor/webgpu/three.webgpu.js');
@@ -185,24 +210,25 @@ async function run(){
    if(temporalTrial&&glOnly)continue;
    await goto('/home.html');
    await waitFor(`location.pathname==='/home.html' && document.readyState==='complete'`);
-   await evaluate(`localStorage.setItem('haisi-settings-v1',${JSON.stringify(JSON.stringify({graphics:'low',waterEffects:'high',fps:60,upscale,temporalTrial}))});`);
+   await evaluate(`localStorage.setItem('haisi-settings-v1',${JSON.stringify(JSON.stringify({graphics:'low',waterEffects:'high',fps:60,upscale,temporalTrial,temporalEngine,temporalHigh}))});`);
    await goto('/?play=1&qa=1');
    await waitFor('!!document.querySelector("#launch") && !document.querySelector("#loading")');
    await grab();await offscreen();
    await launchFFT();
    await waitFor('qaWorld.trial?.environment.oceanModel==="spectrum"');
-   if(temporalTrial)await waitFor('!navigator.gpu || qaWorld.temporalTrialFailed || (qaWorld.temporalTrial && !qaWorld.temporalTrial.canvas.hidden)');
+   if(temporalTrial)await waitFor('!navigator.gpu || qaWorld.unavailableTemporalEngines?.has("pmndrs") || (qaWorld.temporalTrial && !qaWorld.temporalTrial.canvas.hidden)');
    // Warm up after the requested renderer has initialized. Use the real phone
    // screen and regular animation loop without changing its refresh rate.
    await pause(3000);
    const active=await evaluate(`qaWorld.temporalTrial && !qaWorld.temporalTrial.canvas.hidden?'webgpu':qaWorld.upscaler.input&&qaWorld.upscaler.spatial?'fsr1':'native'`);
    const measurement=await evaluate(`(${measureTrial.toString()})(10000)`);
-   runs.push({requested:name,active,...measurement});
+   const actualEngine=active==='webgpu'?await evaluate('qaWorld.temporalTrial?.engine'):null;
+   runs.push({requested:name,active,engine:actualEngine,...measurement});
   }
   const browser=await evaluate(`({userAgent:navigator.userAgent,screen:[screen.width,screen.height],
    devicePixelRatio,secureContext:isSecureContext,webgpuExposed:!!navigator.gpu})`);
   const report={source:attachedPort?'attached-browser':software?'software-emulation':'desktop-mobile-emulation',
-   browser,configuration:{wind:23,ocean:'spectrum',quality:'low',waterEffects:'high',fpsLimit:60,warmupMs:3000},runs,errors};
+   browser,configuration:{wind:23,ocean:'spectrum',quality:'low',waterEffects:'high',fpsLimit:60,warmupMs:3000,temporalEngine},runs,errors};
   await writeFile(path.join(artifacts,'trial-benchmark.json'),JSON.stringify(report,null,2)+'\n');
   console.log(JSON.stringify(report));
   assert(runs.every(run=>run.visible&&run.stableSize&&run.animationFrameMs.count>0),
@@ -218,7 +244,7 @@ async function run(){
  }
  await call('Emulation.setDeviceMetricsOverride',{width:software?540:1090,height:software?500:720,deviceScaleFactor:1,mobile:false});
  await goto('/home.html');await waitFor('document.readyState==="complete"');
- await evaluate(`localStorage.setItem('haisi-settings-v1',JSON.stringify({graphics:'low',waterEffects:'high',fps:30,upscale:'balanced',temporalTrial:${!glOnly},diffuseBounce:${glOnly}}));`);
+ await evaluate(`localStorage.setItem('haisi-settings-v1',JSON.stringify({graphics:'low',waterEffects:'high',fps:30,upscale:'balanced',temporalTrial:${!glOnly},temporalEngine:${JSON.stringify(temporalEngine)},temporalHigh:${temporalHigh},diffuseBounce:${glOnly}}));`);
  await goto('/?play=1&qa=1');await waitFor('!document.querySelector("#loading")');await grab();await offscreen();
  const launch=async()=>{
   await launchFFT();
@@ -239,11 +265,12 @@ async function run(){
   await shot('r78-webgl-bounce');
   await launch();
   assert(await evaluate('!qaWorld.temporalTrial && qaWorld.upscaler.spatial'));
+  const lighting=await probeLighting(false);
   await evaluate(`document.querySelector('#trial-cutaway').click()`);
   await waitFor('qaWorld.cutaway');
   await evaluate(`document.querySelector('#return-dock').click()`);
   await waitFor('!qaWorld.trial');
-  console.log(JSON.stringify({path:'WebGL',colored,errors}));
+  console.log(JSON.stringify({path:'WebGL',colored,lighting,errors}));
  }else{
   await launch();
   const water=await probeWater();
@@ -255,13 +282,47 @@ async function run(){
   assert.deepEqual(water.hull.dry,sky,'analytic hull clipping works without a voxel field');
   const state=()=>evaluate(`(()=>{
    const t=qaWorld.temporalTrial;
-   return {ratio:t.ratio,input:t.pass.upscaler.renderWidth,output:t.width,meshes:t.pairs.size,
-    fields:t.boundaries.field.count.value,ready:t.pass.upscaler.isReady};
+   return {engine:t.engine,ratio:t.ratio,input:t.pass.upscaler.renderWidth,output:t.width,meshes:t.pairs.size,
+    fields:t.boundaries.field.count.value,ready:t.pass.upscaler.isReady,
+    reflection:t.reflections?[t.reflections.result.width,t.reflections.result.height]:null,
+    fog:!!t.scene.fogNode,renderHeight:t.pass.renderTarget.height};
   })()`);
   const desktop=await state();
+  assert.equal(desktop.engine,expectedEngine);
   assert.equal(desktop.ratio,1.7);
+  assert.equal(desktop.fog,temporalHigh);
+  if(temporalHigh){
+   assert(desktop.reflection[0]<=Math.ceil(desktop.input/2));
+   assert(desktop.reflection[1]<=Math.ceil(desktop.renderHeight/2));
+  }else assert.equal(desktop.reflection,null);
   assert(desktop.meshes>15&&desktop.fields>0&&desktop.input<desktop.output&&desktop.ready);
-  await captureTrial('r78-temporal-desktop');
+  await captureTrial('r80-temporal-desktop');
+  const lighting=await probeLighting(true);
+  let reflectionPixels;
+  if(temporalHigh){
+   await waitFor('qaWorld.temporalTrial.view==="perspective"');
+   reflectionPixels=await evaluate(`(async()=>{
+    const t=qaWorld.temporalTrial,target=t.reflections.result;
+    const data=await t.renderer.readRenderTargetPixelsAsync(target,0,0,target.width,target.height);
+    let hits=0;
+    for(let i=3;i<data.length;i+=4)if(data[i]>0)hits++;
+    return hits;
+   })()`);
+   assert(reflectionPixels>0,'the ship contributes real reflection pixels');
+   const empty=await evaluate(`(async()=>{
+    const t=qaWorld.temporalTrial,target=t.reflections.result;
+    const meshes=[...t.pairs.values()].filter(mesh=>mesh.visible);
+    for(const mesh of meshes)mesh.visible=false;
+    try{t.reflections.render(t);}finally{for(const mesh of meshes)mesh.visible=true;}
+    const data=await t.renderer.readRenderTargetPixelsAsync(target,0,0,target.width,target.height);
+    return !data.some((value,index)=>index%4===3&&value>0);
+   })()`);
+   assert(empty,'an empty reflection capture falls back to sky');
+   await changeSetting('temporalHigh',false);
+   await waitFor('!qaWorld.temporalTrial.reflections && !qaWorld.temporalTrial.scene.fogNode');
+   await changeSetting('temporalHigh',true);
+   await waitFor('Boolean(qaWorld.temporalTrial.reflections && qaWorld.temporalTrial.scene.fogNode)');
+  }
   const chamber=await evaluate(`(async()=>{
    const {timberLiquid}=await import('/game/timber-flood.js');
    const {trial,water}=qaWorld,chamber=trial.timber.chambers[0];
@@ -281,24 +342,28 @@ async function run(){
    return {cap:cap.position.distanceTo(shared.position)<.001,reactive:data.some((value,i)=>i%4===0&&value>1)};
   })()`);
   assert(effects.cap&&effects.reactive,JSON.stringify(effects));
-  await selectUpscale('performance');
+  await changeSetting('upscale','performance');
   await waitFor('qaWorld.temporalTrial?.ratio===2');
   assert((await state()).input<desktop.input,'switching tiers reallocates the input');
   await evaluate(`document.querySelector('#trial-cutaway').click()`);
   await waitFor('qaWorld.cutaway && qaWorld.temporalTrial.canvas.hidden');
   await evaluate(`document.querySelector('#trial-cutaway').click()`);
   await waitFor('!qaWorld.cutaway && !qaWorld.temporalTrial.canvas.hidden');
-  await selectUpscale('balanced');
+  await changeSetting('upscale','balanced');
   await evaluate(`document.querySelector('#return-dock').click()`);
   await waitFor('!qaWorld.trial && qaWorld.temporalTrial.canvas.hidden');
   await call('Emulation.setDeviceMetricsOverride',{width:430,height:740,deviceScaleFactor:2,mobile:true});
   await call('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:2});
   await goto('/?play=1&qa=1');await waitFor('!document.querySelector("#loading")');await grab();await offscreen();
-  await launch();await captureTrial('r78-temporal-mobile');
+  await launch();await captureTrial('r80-temporal-mobile');
   const mobile=await state();
+  assert.equal(mobile.engine,expectedEngine);
   assert.equal(mobile.ratio,1.7);
+  assert.equal(mobile.fog,temporalHigh);
+  if(temporalHigh)assert(mobile.reflection[0]<=320&&mobile.reflection[1]<=240);
+  else assert.equal(mobile.reflection,null);
   assert(mobile.input<mobile.output);
-  console.log(JSON.stringify({path:software?'WebGPU offscreen':'WebGPU',desktop,mobile,water,effects,errors}));
+  console.log(JSON.stringify({path:software?'WebGPU offscreen':'WebGPU',desktop,mobile,water,effects,lighting,reflectionPixels,errors}));
  }
  assert.deepEqual(errors,[]);
 }
