@@ -62,7 +62,7 @@ async function run(){
  ws=new WebSocket(tab.webSocketDebuggerUrl);
  await new Promise((resolve,reject)=>{ws.onopen=resolve;ws.onerror=reject;});
  let sequence=0;
- const pending=new Map(),errors=[];
+ const pending=new Map(),errors=[],rendererWarnings=[];
  const recordError=value=>{if(!errors.includes(value)&&errors.length<40)errors.push(value);};
  ws.onmessage=event=>{
   const msg=JSON.parse(event.data);
@@ -70,6 +70,10 @@ async function run(){
   else if(msg.method==='Log.entryAdded'&&/feedback loop|GL_INVALID|WebGLProgram/.test(msg.params.entry.text))recordError(msg.params.entry.text);
   else if(msg.method==='Runtime.exceptionThrown')recordError(msg.params.exceptionDetails.exception?.description??msg.params.exceptionDetails.text);
   else if(msg.method==='Runtime.consoleAPICalled'&&msg.params.type==='error')recordError(msg.params.args.map(a=>a.value??a.description).join(' '));
+  else if(msg.method==='Runtime.consoleAPICalled'&&msg.params.type==='warning'){
+   const warning=msg.params.args.map(a=>a.value??a.description).join(' ');
+   if(warning.startsWith('WebGPU temporal sea trial')&&rendererWarnings.length<10)rendererWarnings.push(warning);
+  }
  };
  const call=(method,params={})=>new Promise((resolve,reject)=>{
   const id=++sequence,timer=setTimeout(()=>{pending.delete(id);reject(Error(method+' timeout'));},55000);
@@ -85,7 +89,7 @@ async function run(){
  const waitFor=async expression=>{
   const deadline=Date.now()+90000;
   do{if(await evaluate(expression))return;await pause(100);}while(Date.now()<deadline);
-  throw Error(`${expression} failed: ${JSON.stringify(errors)}`);
+  throw Error(`${expression} failed: ${JSON.stringify([...errors,...rendererWarnings])}`);
  };
  const goto=async pathname=>{
   const result=await call('Page.navigate',{url:`http://127.0.0.1:${port}${pathname}`});
@@ -442,6 +446,7 @@ async function run(){
   if(graphicsRevision){
    await evaluate("document.querySelector('#return-dock').click()");
    await evaluate("if(document.querySelector('#dialog').open)document.querySelector('#dialog').close()");
+   if(software)await evaluate('qaWorld.draftViewOpen=true');
    await changeSetting('scale',.75);
    await changeSetting('graphics','ultra');
    assert.deepEqual(await evaluate(`({
@@ -463,10 +468,11 @@ async function run(){
     await changeSetting('upscale','performance');
     await changeSetting('temporalTrial',true);
     await changeSetting('temporalEngine',temporalEngine);
+    if(software)await evaluate('qaWorld.draftViewOpen=false');
     await launch();
     await waitFor('qaWorld.temporalTrial.oceanSegments===152 && qaWorld.temporalTrial.sun.castShadow && qaWorld.temporalTrial.reflections.steps.value===48');
     await captureTrial('r81-temporal-ultra');
-   }
+   }else if(software)await evaluate('qaWorld.draftViewOpen=false');
   }
   console.log(JSON.stringify({path:software?'WebGPU offscreen':'WebGPU',desktop,mobile,water,effects,lighting,reflectionPixels,errors}));
  }

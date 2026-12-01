@@ -384,7 +384,9 @@ export class TemporalTrial{
     if(shadows){
       const size=Math.min(world.graphics.shadows,2048);
       sun.shadow.mapSize.set(size,size);
-      sun.shadow.camera.copy(world.sun.shadow.camera);
+      const {left,right,bottom,top,near,far}=world.sun.shadow.camera;
+      Object.assign(sun.shadow.camera,{left,right,bottom,top,near,far});
+      sun.shadow.camera.updateProjectionMatrix();
       sun.shadow.bias=world.sun.shadow.bias;
       sun.shadow.normalBias=world.sun.shadow.normalBias;
     }

@@ -17,4 +17,4 @@ HAISI_QA_SOFTWARE=1 HAISI_QA_R81=1 HAISI_QA_ULTRA=1 HAISI_QA_TEMPORAL_HIGH=1 nod
 HAISI_QA_SOFTWARE=1 HAISI_QA_EXTENDED_LIMITS=1 HAISI_QA_TEMPORAL_HIGH=1 HAISI_QA_TEMPORAL_ENGINE=fsr3 node output/qa-temporal-r77.mjs
 ```
 
-程序使用桌面 Chromium 软件图形与手机模拟视口验证。手机真机画质和帧率须以对应 GPU、驱动和浏览器版本为准。部署步骤见 [Cloudflare Pages 部署](DEPLOY-PAGES.md)。
+145 项自动测试通过。Chromium 软件图形覆盖无 WebGPU 的 WebGL 设置页、FSR 3.1.4、手机模拟视口、夜航切换及船灯开关。半精度极致全局光照缓冲读到了彩色间接光，WebGPU 水下测试物体在透射缓冲中留下了有效像素。极致 WebGPU 海试单独验证了 48 步水面追踪、152 段海面网格和直射光阴影。手机真机画质和帧率须以对应 GPU、驱动和浏览器版本为准。部署步骤见 [Cloudflare Pages 部署](DEPLOY-PAGES.md)。
