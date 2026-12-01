@@ -47,7 +47,7 @@ vec3 clearSky(vec3 ray,vec3 light){
 }
 vec3 trialReflectionSky(vec3 ray,vec3 light){
   vec3 sky=trialSky(ray,light);
-  if(skyPanoramaBlend>.5)sky=mix(sky,min(clearSky(ray,light),vec3(1.22)),.42);
+  if(nightScene<.5&&skyPanoramaBlend>.5)sky=mix(sky,min(clearSky(ray,light),vec3(1.22)),.42);
   return sky;
 }
 float cloudCover(vec3 ray,float time) {

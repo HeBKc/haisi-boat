@@ -1,5 +1,6 @@
 import { lessons, lessonProgress } from './lessons.js';
-import { defaultPreferences, normalizePreferences, upscaleChoices } from './preferences.js';
+import { applyGraphicsPreset, defaultPreferences, normalizePreferences, upscaleChoices } from './preferences.js';
+import { probeTemporalGraphics } from './graphics-capabilities.js';
 import {modules} from './module-catalog.js';
 import {trialDepths} from './trial-setup.js';
 
@@ -18,12 +19,16 @@ export function installGameMenu(api) {
   document.querySelector('.topbar').append(button);
   button.onclick = () => open();
   let tab = 'home';
+  let available;
+  const temporalCapabilities=probeTemporalGraphics().then(result=>{available=result;});
 
   function settingsContent() {
     return `<form class="game-settings">
       <section><h3>画面</h3>
         ${field('waterEffects','水面特效',[['auto','跟随画质'],['low','流畅 · 轻量波纹'],['standard','标准 · 水线泡沫'],['high','高 · 多尺度波纹与飞沫'],['ultra','极致 · 精细波纹与飞沫']])}
         ${field('graphics','画质预设',[['auto','自动'],['low','流畅'],['standard','标准'],['high','高'],['ultra','极致']])}
+        <button type="button" data-reapply-preset>重新应用所选预设</button>
+        <p>应用预设会覆盖手动调整的画质参数。</p>
         ${field('scale','输出分辨率',[['0','跟随画质'],['0.75','75%'],['1','100%'],['1.25','125%'],['1.65','165%'],['2','200%']])}
         ${field('upscale','超分辨率档位',upscaleChoices)}
         <p data-upscale-help>百分比为三维场景相对输出的单边渲染比例。菜单文字保持原有清晰度。</p>
@@ -36,11 +41,12 @@ export function installGameMenu(api) {
         <details class="setting-details"><summary>光照与材质</summary>
         ${field('shadow','阴影',[['auto','跟随预设'],['off','关闭'],['low','1024'],['high','2048']])}
         ${field('ambientOcclusion','环境光遮蔽（SSAO）',[['auto','跟随预设'],['off','关闭'],['standard','标准'],['high','精细']])}
-        <label class="setting-row"><span>屏幕空间漫反射间接光（WebGL）</span><input name="diffuseBounce" type="checkbox"></label>
+        ${field('globalIllumination','全局光照（WebGL）',[['auto','跟随画质'],['off','关闭'],['standard','标准'],['high','精细'],['cinematic','极致']])}
+        ${field('giStrength','间接光强度',[['0.5','50%'],['1','100%'],['1.5','150%'],['2','200%']])}
         ${field('materialDetail','表面材质',[['auto','跟随预设'],['basic','基础'],['hd','高清 + 法线'],['relief','高清 + 法线 + 视差']])}
         <p>SSAO 加深结构相接处的环境阴影。视差在近距离改变木纹的可见深度。</p>
         ${field('lighting','水面光线渲染',[['auto','跟随预设'],['standard','标准'],['optical','屏幕空间追踪']])}
-        <p>屏幕空间追踪显示船体倒影、水下折射和随水深变化的吸收效果。</p>
+        ${field('refraction','水下折射',[['auto','跟随预设'],['off','关闭'],['on','开启']])}
         ${field('sky','天空光照',[['auto','跟随预设'],['atmosphere','大气散射'],['basic','简洁天空']])}
         ${field('sun','太阳高度',[['golden','金色斜阳 · 11°'],['morning','晨光 · 25°'],['day','日间 · 48°'],['noon','正午 · 68°']])}
         ${field('skyPanorama','实拍 HDR 天空',[['auto','跟随预设'],['off','关闭'],['on','开启']])}
@@ -48,8 +54,12 @@ export function installGameMenu(api) {
         ${field('volumetricFog','体积雾',[['auto','跟随预设'],['off','关闭'],['on','开启']])}
         ${field('bloom','高光泛光',[['auto','跟随预设'],['off','关闭'],['on','开启']])}
         ${field('shafts','太阳光束',[['auto','跟随预设'],['on','开启'],['off','关闭']])}
-        <p>「日照」视角同时取景船体和太阳。桌面高画质和极致画质自动开启光束。</p>
         <label class="setting-row"><span>海面与材质特效</span><input name="effects" type="checkbox"></label>
+        </details>
+        <details class="setting-details"><summary>昼夜与船灯</summary>
+        ${field('timeOfDay','场景光照',[['day','白天'],['night-sea','夜间行船'],['night','全场景夜景']])}
+        <label class="setting-row"><span>界面夜间模式</span><input name="nightInterface" type="checkbox"></label>
+        <label class="setting-row"><span>启用船灯</span><input name="boatLights" type="checkbox"></label>
         </details>
       </section>
       <section><h3>模拟</h3>
@@ -103,30 +113,57 @@ export function installGameMenu(api) {
     const form = menu.querySelector('form');
     if (!form) return;
     const fftSettings=form.querySelector('[data-fft-settings]');
-    for (const [name, value] of Object.entries(api.settings())) {
-      const input = form.elements.namedItem(name);
-      if (input.type === 'checkbox') input.checked = value;
-      else input.value = String(value);
-    }
+    const syncFields=()=>{
+      for (const [name, value] of Object.entries(api.settings())) {
+        const input = form.elements.namedItem(name);
+        if (!input) continue;
+        if (input.type === 'checkbox') input.checked = value;
+        else input.value = String(value);
+      }
+    };
+    syncFields();
     const temporalHelp=form.querySelector('[data-temporal-help]');
     const temporalDescription=temporalHelp.textContent;
     const updateUpscaleStatus=()=>{
       const supported=api.upscaleSupported();
-      form.elements.upscale.disabled=!supported&&!navigator.gpu;
-      form.elements.temporalTrial.disabled=!navigator.gpu;
-      form.elements.temporalEngine.disabled=form.elements.temporalHigh.disabled=!navigator.gpu||!form.elements.temporalTrial.checked;
-      temporalHelp.textContent=api.temporalStatus()||temporalDescription;
-      form.querySelector('[data-upscale-help]').textContent=supported?'WebGL 使用 FSR 1。百分比为场景相对输出的单边渲染比例。':navigator.gpu?'当前设备的 WebGL 使用原始分辨率。自由海试可尝试 WebGPU 时域超分。':'当前图形设备使用原始分辨率。';
+      const {upscale,temporalTrial,temporalEngine,temporalHigh,globalIllumination,giStrength}=form.elements;
+      const usable=engine=>available?.[engine]&&!api.temporalFailed(engine);
+      const webgpu=['pmndrs','fsr2','fsr3'].some(usable);
+      const wanted=temporalTrial.checked;
+      upscale.disabled=!supported&&!(webgpu&&wanted);
+      temporalTrial.disabled=!webgpu;
+      temporalEngine.disabled=!webgpu||!wanted;
+      for(const option of temporalEngine.options)option.disabled=!usable(option.value);
+      temporalHigh.disabled=temporalEngine.disabled||upscale.value==='off';
+      const activeGPU=api.usesTemporalGraphics();
+      globalIllumination.disabled=activeGPU;
+      giStrength.disabled=activeGPU||globalIllumination.value==='off';
+      const atNight=form.elements.timeOfDay.value==='night'||
+        (form.elements.timeOfDay.value==='night-sea'&&api.inTrial());
+      form.elements.sun.disabled=atNight;
+      for(const name of ['shafts','skyPanorama','volumetricClouds','volumetricFog'])
+        form.elements[name].disabled=atNight||activeGPU;
+      form.elements.ambientOcclusion.disabled=activeGPU;
+      form.elements.bloom.disabled=activeGPU||!supported;
+      temporalHelp.textContent=api.temporalStatus()||
+        (available?webgpu?temporalDescription:'当前设备未提供可用的 WebGPU 适配器。': '正在检测 WebGPU 和 FSR 能力…');
+      form.querySelector('[data-upscale-help]').textContent=supported?'WebGL 使用 FSR 1。百分比为场景相对输出的单边渲染比例。':webgpu?'自由海试开启 WebGPU 后可选超分档位。':'当前图形设备使用原始分辨率。';
     };
     updateUpscaleStatus();
+    temporalCapabilities.then(()=>{if(form.isConnected)updateUpscaleStatus();});
+    const apply=next=>{
+      api.apply(next);
+      syncFields();
+      fftSettings.hidden=next.oceanModel!=='spectrum';
+      updateUpscaleStatus();
+    };
+    form.querySelector('[data-reapply-preset]').onclick=()=>apply(applyGraphicsPreset(api.settings(),form.elements.graphics.value));
     fftSettings.hidden=api.settings().oceanModel!=='spectrum';
     form.onchange = ({target}) => {
+      if(!target.name||target.disabled)return;
       const previous = api.settings();
       const value = target.type === 'checkbox' ? target.checked : typeof previous[target.name] === 'number' ? Number(target.value) : target.value;
-      const next=normalizePreferences({ ...previous, [target.name]: value });
-      fftSettings.hidden=next.oceanModel!=='spectrum';
-      api.apply(next);
-      updateUpscaleStatus();
+      apply(target.name==='graphics'?applyGraphicsPreset(previous,value):normalizePreferences({...previous,[target.name]:value}));
     };
   }
   function open() {

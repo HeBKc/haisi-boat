@@ -177,6 +177,7 @@ ${skyDetail}
 ${waterReflections}
 ${waterSpecular}
 ${trialWaterGLSL}
+uniform vec4 waterLamp;
 ${oceanRipples}
 ${waterFoam}
 void main(){
@@ -245,7 +246,7 @@ void main(){
   float glintVariance=min(.015,.15*(dot(normalDx,normalDx)+dot(normalDy,normalDy)));
   float fresnel=pow(1.-max(dot(eye,n),0.),3.);
   vec3 color=mix(vec3(.023,.143,.159),vec3(.32,.49,.49),fresnel*.82);
-  if(trialGrade>.5){
+  if(trialGrade>.5||nightScene>.5){
     vec3 ray=reflect(-eye,n);
     color=trialWaterColor(ray,light,.022+.88*pow(1.-max(dot(eye,n),0.),4.),glintVariance);
   }else{
@@ -258,11 +259,11 @@ void main(){
       color+=sunDisk(reflected,light)*fres*.24;
     }
   }
-  if(optical>.5 && dist<95.){
-    vec3 tint=vec3(.009,.092,.106);
+  if((optical>.5||refraction>.5) && dist<95.){
+    vec3 tint=nightScene>.5?vec3(.004,.013,.025):vec3(.009,.092,.106);
     vec3 enhanced=opticalWater(vWorld,n,eye,light,tint,detail>.5||atmosphere>.5);
     float sun=max(0.,dot(reflect(-light,n),eye));
-    if(trialGrade>.5)enhanced+=trialWaterGlint(sun,glintVariance);
+    if(trialGrade>.5||nightScene>.5)enhanced+=trialWaterGlint(sun,glintVariance);
     else enhanced+=vec3(1.,.78,.46)*(filteredSunGlint(sun,142.,glintVariance)*2.8+pow(sun,25.)*.11);
     color=mix(color,enhanced,1.-smoothstep(60.,95.,dist));
   }
@@ -301,9 +302,18 @@ void main(){
         foam=max(foam,(kelvin+churn)*dissipate*.78);
       }
     }
-    if(foam>.012)color=shadeFoam(color,point-rippleWind*time*.31,min(1.,foam),footprint,n,eye,light);
+    if(foam>.012){
+      vec3 foamed=shadeFoam(color,point-rippleWind*time*.31,min(1.,foam),footprint,n,eye,light);
+      color=mix(foamed,color+(foamed-color)*.15,nightScene);
+    }
   }
   color*=mix(vec3(.72,.80,.85),vec3(1.),getShadowMask());
+  if(waterLamp.w>0.){
+    vec3 toLamp=waterLamp.xyz-vWorld;
+    float range=max(.12,length(toLamp));
+    float glint=filteredSunGlint(dot(reflect(-eye,n),toLamp/range),40.,glintVariance);
+    color+=vec3(1.,.46,.16)*waterLamp.w*glint*(1.-smoothstep(2.,13.,range))/(1.+range);
+  }
   gl_FragColor=vec4(color,1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -361,7 +371,8 @@ void main(){
   float fres=pow(1.-max(dot(n,eye),0.),4.);
   vec3 color=mix(tint,clearSky(reflect(-eye,n),lightDirection),fres*.54);
   color+=vec3(.87,.96,.88)*pow(max(0.,dot(reflect(-lightDirection,n),eye)),87.)*.66;
-  if(optical>.5)color=opticalWater(vWorld,n,eye,lightDirection,tint,detail>.5||atmosphere>.5);
+  if(nightScene>.5){tint=vec3(.006,.024,.041);color=mix(tint,nightSkyBase(reflect(-eye,n),lightDirection),fres*.54);}
+  if(optical>.5||refraction>.5)color=opticalWater(vWorld,n,eye,lightDirection,tint,detail>.5||atmosphere>.5);
   gl_FragColor=vec4(color,.90);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>

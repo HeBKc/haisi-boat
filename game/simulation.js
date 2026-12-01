@@ -243,7 +243,21 @@ export class SeaTrial extends FloodModel{
    }
    if(force)this.apply(force,center,p.id);
   }
-  for(const group of this.groups){const body=group.body,fw=body.quaternion.vmult(new C.Vec3(1,0,0)),right=body.quaternion.vmult(new C.Vec3(0,0,1)),u=body.velocity.dot(fw),v=body.velocity.dot(right),root=group===this.root,L=root?this.design.hull.length:3,B=root?this.stats.beam:1.5,draft=root?Math.max(.25,-this.position[1]):.5,immersed=body.position.y<4;const drag=fw.scale(-.5*RHO*(root?.11:.4)*B*draft*u*Math.abs(u)).vadd(right.scale(-.5*RHO*.85*L*draft*v*Math.abs(v)));body.force.vadd(drag,body.force);if(immersed)body.force.y-=body.velocity.y*group.mass*1.8;}
+  for(const group of this.groups){
+   const {body,mass}=group,root=group===this.root;
+   const forward=body.quaternion.vmult(new C.Vec3(1,0,0)),side=body.quaternion.vmult(new C.Vec3(0,0,1));
+   const longitudinal=body.velocity.dot(forward),lateral=body.velocity.dot(side);
+   const length=root?this.design.hull.length:3,beam=root?this.stats.beam:1.5;
+   const draft=root?Math.max(.25,-this.position[1]):.5;
+   // A detached lightweight part can shed momentum quickly. Keep explicit
+   // drag from reversing its velocity in one step.
+   const dampingLimit=.92*mass/dt;
+   const forwardDamping=Math.min(.5*RHO*(root?.11:.4)*beam*draft*Math.abs(longitudinal),dampingLimit);
+   const sideDamping=Math.min(.5*RHO*.85*length*draft*Math.abs(lateral),dampingLimit);
+   const drag=forward.scale(-longitudinal*forwardDamping).vadd(side.scale(-lateral*sideDamping));
+   body.force.vadd(drag,body.force);
+   if(body.position.y<4)body.force.y-=body.velocity.y*mass*1.8;
+  }
   const stress=this.evaluateJoints(dt);this.physics.step(dt);for(const impact of this._pendingCollisions.splice(0)){this.damage(impact.owner,impact.local,impact.impulse);this.events.push({time:this.time,type:'collision',...impact});}
   this.syncPose();const heel=this.angles[0]*180/Math.PI,trim=this.angles[2]*180/Math.PI;let freeboard=Infinity;for(const c of this.columns.filter((_,i)=>i%14===0||i%14===13)){const p=this.world([c.x,c.top,c.z]);freeboard=Math.min(freeboard,p[1]-seaHeight(p[0],p[2]));}if(!this.columns.length)for(const p of this.design.parts.filter(p=>p.type==='float'&&this.partGroup.get(p.id)===this.root)){const point=this.world(plus(p.position,[0,partDimensions(p,this.design.hull)[1],0]),p.id);freeboard=Math.min(freeboard,point[1]-seaHeight(point[0],point[2]));}
   for(const c of this.timber.chambers.filter(c=>this.partGroup.get(c.owner)===this.root))for(const local of c.rim){const point=this.world(local,c.owner);freeboard=Math.min(freeboard,point[1]-seaHeight(point[0],point[2]));}

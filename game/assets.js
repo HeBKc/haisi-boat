@@ -2,6 +2,7 @@ import {patchGeometry} from './patch-geometry.js';
 import {loftDimensions} from './loft-stock.js';
 import {defaultSail,interpolateSailRow,rigSailPoint} from './sail-geometry.js';
 import * as T from 'three';
+import {buildLantern} from './boat-lights.js';
 import {section,wallSection,hullPoint,CATALOG} from './design.js';
 import {hasTimberShape,timberGeometry} from './timber-geometry.js';
 import {woodTexture,sailTexture} from './wood-texture.js';
@@ -158,6 +159,7 @@ export function buildPart(part,hull,m){const root=new T.Group(),t=CATALOG.find(t
   for(const y of [h*.51,h*.7,h*.91])cylinder(root,w*.44,w*.44,.085,[0,y,0],m.metal,12);
  }
  else if(part.type==='ballast'){const rock=mesh(new T.DodecahedronGeometry(.8,0),m.stone,root,[0,h/2,0]);rock.scale.set(w/1.4,h/.9,d/1.2);}
+ else if(part.type==='lantern'){buildLantern(root,wood);}
  else if(part.type==='pump'){cylinder(root,.18,.23,.8,[0,.4,0],m.metal);tube(root,[[0,.9,0],[.35,.9,0],[.4,.7,0]],.055,m.brass);box(root,[.6,.15,.6],[0,.08,0],wood);}
  else if(part.type==='engine'){cylinder(root,.25,.32,1,[0,.4,0],m.metal).rotation.z=Math.PI/2;for(let i=0;i<4;i++){const blade=box(root,[.08,.9,.15],[-.65,.4,0],m.brass);blade.rotation.x=i*Math.PI/2;}box(root,[.8,.2,.65],[0,.1,0],m.dark);}
  else box(root,t.size,[0,h/2,0],wood);

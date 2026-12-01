@@ -38,6 +38,7 @@ const aoDeclarations=`
 uniform sampler2D contactAO;
 uniform vec2 contactAOScreen;
 uniform bool contactAOEnabled;
+uniform float contactGIStrength;
 `;
 const applyAO=`
   if(contactAOEnabled){
@@ -45,7 +46,7 @@ const applyAO=`
     float contact=localLighting.a;
     reflectedLight.indirectDiffuse*=contact;
     reflectedLight.indirectSpecular*=mix(.46,1.,contact);
-    reflectedLight.indirectDiffuse+=localLighting.rgb*diffuseColor.rgb*(1.-metalnessFactor);
+    reflectedLight.indirectDiffuse+=localLighting.rgb*diffuseColor.rgb*(1.-metalnessFactor)*contactGIStrength;
   }
 `;
 

@@ -11,7 +11,7 @@ import {planarWaterReflection} from './water-reflections.js';
 export function buildCitongWater(scene,ao,mistUniforms,{mobile=false,offsetZ=0,reflect=true}={}){
   const {left,right,back}=dockPit;
   const {center,hingeOffset,hingeZ,apexZ}=dockGate;
-  const riverUniforms={...mistUniforms,...makeShoreMap(),...skyPanoramaUniforms(),atmosphere:{value:1},
+  const riverUniforms={nightScene:{value:0},...mistUniforms,...makeShoreMap(),...skyPanoramaUniforms(),atmosphere:{value:1},
     dockBounds:{value:new T.Vector3(left,right,back)},gateLine:{value:new T.Vector4(center,hingeOffset,hingeZ,apexZ)},
     shoreOffset:{value:offsetZ}, reflectionReady:{value:0}};
   const sky=new T.Mesh(new T.SphereGeometry(3000,40,24),new T.ShaderMaterial({
@@ -23,7 +23,8 @@ ${skyDetail}
 ${riverMist}
 ${citongDawn}
 void main(){
-  gl_FragColor=vec4(dawnSky(normalize(ray),solarDisk),1.);
+  vec3 direction=normalize(ray);
+  gl_FragColor=vec4(nightScene>.5?nightSkyVisible(direction,lightDirection):dawnSky(direction,solarDisk),1.);
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
 }`,
@@ -86,7 +87,8 @@ void main(){
   color+=dawnGlints(eye,normal,1.,footprint);
   float breakers=shoreBreakers(p,shelf.x,shelf.y,footprint);
   if(breakers>.02) color=shadeFoam(color,p+vec2(time*.08,-time*.15),breakers*.68,footprint,normal,eye,lightDirection);
-  color=throughRiverMist(color,cameraPosition,world);
+  color=nightScene>.5?mix(vec3(.006,.022,.037),nightSkyBase(reflected,lightDirection),fresnel)+
+    vec3(.47,.60,.82)*.24*pow(max(0.,dot(reflected,lightDirection)),63.):throughRiverMist(color,cameraPosition,world);
   gl_FragColor=vec4(color,1.);
 #include <tonemapping_fragment>
 #include <colorspace_fragment>

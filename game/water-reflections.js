@@ -2,11 +2,13 @@
 // Efficient GPU Screen-Space Ray Tracing (JCGT 2014): https://jcgt.org/published/0003/04/04/
 export const waterReflections = `
 uniform float optical;
+uniform float refraction;
+uniform float opticalQuality;
 uniform sampler2D sceneColor;
 uniform sampler2D sceneDepth;
 uniform mat4 sceneProjection;
 
-vec4 traceWaterRay(vec3 origin,vec3 ray,out float reach) {
+vec4 traceWaterRay(vec3 origin,vec3 ray,float surfaceY,float side,out float reach) {
   vec3 start=(viewMatrix*vec4(origin,1.)).xyz;
   vec3 direction=mat3(viewMatrix)*ray;
   // Read depth coefficients from the same projection used by the capture.
@@ -14,7 +16,7 @@ vec4 traceWaterRay(vec3 origin,vec3 ray,out float reach) {
   float nearPlane=projectionB/(projectionA-1.);
   reach=4.;
   if(-start.z<=nearPlane)return vec4(0.);
-  float range=24.;
+  float range=side<0.?16.:28.;
   if(direction.z>0.)range=min(range,(-start.z-nearPlane*1.005)/direction.z);
   if(range<=.05)return vec4(0.);
   vec3 end=start+direction*range;
@@ -34,14 +36,14 @@ vec4 traceWaterRay(vec3 origin,vec3 ray,out float reach) {
   float screenEnd=min(lengthPx,min(edgeDistance.x,edgeDistance.y));
   if(screenEnd<=.85)return vec4(0.);
 
-  const int maxSteps=24;
-  float stride=clamp(screenEnd/float(maxSteps),1.,4.);
+  int maxSteps=opticalQuality>.5?48:24;
+  float stride=clamp(screenEnd/float(maxSteps),.8,5.);
   // Interleaved gradient noise in capture space breaks up coarse intervals.
   float jitter=fract(52.9829189*fract(dot(floor(p0),vec2(.06711056,.00583715))));
   float stepAlong=.5+stride*(.35+.55*jitter);
   float inverse0=1./h0.w,inverse1=1./h1.w;
-  for(int i=0;i<maxSteps;i++){
-    if(stepAlong>screenEnd)break;
+  for(int i=0;i<48;i++){
+    if(i>=maxSteps||stepAlong>screenEnd)break;
     vec2 pixel=p0+stepPx*stepAlong;
     float depth=texelFetch(sceneDepth,ivec2(pixel),0).r;
     if(depth<1.){
@@ -62,9 +64,13 @@ vec4 traceWaterRay(vec3 origin,vec3 ray,out float reach) {
         if(abs(inverse1-inverse0)<1e-8)refine=t;
         float rayDepth=1./mix(inverse0,inverse1,refine);
         reach=abs(direction.z)>.002?clamp((-rayDepth-start.z)/direction.z,0.,range):range*t;
+        vec2 ndc=uv*2.-1.;
+        vec3 hitView=vec3(ndc.x*sceneZ/sceneProjection[0][0],ndc.y*sceneZ/sceneProjection[1][1],-sceneZ);
+        float hitY=cameraPosition.y+dot(hitView,viewMatrix[1].xyz);
+        if((hitY-surfaceY)*side<-.13){stepAlong+=stride;continue;}
         float confidence=1.-smoothstep(0.,thickness,max(0.,rayNear-sceneZ));
-        float validity=smoothstep(.002,.06,edge)*(1.-smoothstep(15.,24.,reach))*confidence;
-        return vec4(texture2D(sceneColor,uv).rgb,validity);
+        float validity=smoothstep(.002,.06,edge)*(1.-smoothstep(range*.7,range,reach))*confidence;
+        return vec4(textureLod(sceneColor,uv,0.).rgb,validity);
       }
     }
     stepAlong+=stride;
@@ -75,11 +81,13 @@ vec4 traceWaterRay(vec3 origin,vec3 ray,out float reach) {
 vec3 opticalWater(vec3 point,vec3 n,vec3 eye,vec3 light,vec3 tint,bool clouds) {
   vec3 reflection=reflect(-eye,n);
   vec3 sky=clouds?detailedSky(reflection,light,time):clearSky(reflection,light)+sunDisk(reflection,light);
-  if(trialGrade>.5)sky=trialReflectionSky(reflection,light);
+  if(trialGrade>.5||nightScene>.5)sky=trialReflectionSky(reflection,light);
   float reflectionPath,refractionPath;
-  vec4 reflected=traceWaterRay(point+n*.07,reflection,reflectionPath);
-  vec4 refracted=traceWaterRay(point-n*.08,refract(-eye,n,.7519),refractionPath);
-  vec3 transmission=exp(-vec3(1.16,.36,.23)*refractionPath);
+  vec4 reflected=vec4(0.),refracted=vec4(0.);
+  refractionPath=0.;
+  if(optical>.5)reflected=traceWaterRay(point+n*.065,reflection,point.y,1.,reflectionPath);
+  if(refraction>.5)refracted=traceWaterRay(point-n*.06,refract(-eye,n,.7519),point.y,-1.,refractionPath);
+  vec3 transmission=exp(-vec3(.91,.29,.17)*refractionPath);
   vec3 volume=tint+refracted.a*(refracted.rgb-tint)*transmission;
   float cosine=clamp(dot(n,eye),0.,1.);
   float fresnel=.0204+.9796*pow(1.-cosine,5.);

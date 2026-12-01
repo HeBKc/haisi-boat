@@ -51,7 +51,7 @@ export class WaterView {
       hullSection:uniform(slots(hullStations,()=>new T.Vector4())),hullFlare:uniform(new Float32Array(hullStations)),
       time:uniform(0),detail:uniform(0),trialGrade:uniform(0),atmosphere:uniform(0),lightDirection:uniform(world.lightOffset.clone().normalize()),
       ...skyPanoramaUniforms(),
-      optical:uniform(0),sceneColor:uniform(null),sceneDepth:uniform(null),
+      optical:uniform(0),refraction:uniform(0),opticalQuality:uniform(0),nightScene:uniform(0),waterLamp:uniform(new T.Vector4()),sceneColor:uniform(null),sceneDepth:uniform(null),
       sceneProjection:uniform(new T.Matrix4()),
     };
     this.shared=shared;
@@ -95,7 +95,9 @@ export class WaterView {
     this.shared.detail.value=Number(graphics.detail&&graphics.effects);
     this.uniforms.detail.value=Number(graphics.water.detail>=2&&graphics.effects);
     this.shared.optical.value=Number(graphics.optics);
-    if(!graphics.optics&&!graphics.shafts&&graphics.ambientOcclusion==='off'&&!graphics.diffuseBounce&&this.target){
+    this.shared.refraction.value=Number(graphics.refraction);
+    this.shared.opticalQuality.value=Number(graphics.level==='ultra');
+    if(!graphics.optics&&!graphics.refraction&&!graphics.shafts&&graphics.ambientOcclusion==='off'&&graphics.globalIllumination==='off'&&this.target){
       this.target.dispose();
       this.target=null;
       this.shared.sceneDepth.value=this.shared.sceneColor.value=null;
@@ -313,10 +315,11 @@ export class WaterView {
 
   capture(renderer,scene,camera,depthOnly,size) {
     const ao=this.world.ambientOcclusion;
-    const baseScale=this.shared.optical.value?Math.min(.66,1728/size.x,1080/size.y):
+    const optical=this.shared.optical.value||this.shared.refraction.value;
+    const baseScale=optical?(this.shared.opticalQuality.value?Math.min(.92,2048/size.x,1440/size.y):Math.min(.66,1728/size.x,1080/size.y)):
       Math.min(.42,640/size.x,480/size.y);
     const depthScale=ao.enabled?Math.min(.58,1152/size.x,810/size.y):0;
-    const scale=Math.max(baseScale,depthScale);
+    const scale=Math.max(baseScale,depthScale,ao.giScale(size));
     const w=Math.max(1,Math.round(size.x*scale)),h=Math.max(1,Math.round(size.y*scale));
     if(!this.target){
       const type=renderer.extensions.has('EXT_color_buffer_float')?T.HalfFloatType:T.UnsignedByteType;
@@ -359,7 +362,7 @@ export class WaterView {
       u.oceanFogRange.value.set(fog.near||0,fog.far||1,fog.density||0);
     }
     const beams=!output&&this.world.shafts?.locate(camera);
-    const needsColor=this.shared.optical.value||beams||ambientOcclusion.bounce;
+    const needsColor=this.shared.optical.value||this.shared.refraction.value||beams||ambientOcclusion.bounce;
     if(!needsColor&&!ambientOcclusion.enabled){
       renderer.setRenderTarget(output);
       renderer.render(scene,camera);
