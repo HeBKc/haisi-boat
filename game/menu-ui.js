@@ -29,6 +29,8 @@ export function installGameMenu(api) {
         <p data-upscale-help>百分比为三维场景相对输出的单边渲染比例。菜单文字保持原有清晰度。</p>
         <label class="setting-row"><span>时域超分（WebGPU 试航）</span><input name="temporalTrial" type="checkbox"></label>
         ${field('temporalEngine','时域算法',[['pmndrs','兼容 · pmndrs'],['fsr2','FSR 2 · WGSL 移植'],['fsr3','FSR 3.1.4 · WGSL 移植']])}
+        <label class="setting-row"><span>WebGPU 高画质海试</span><input name="temporalHigh" type="checkbox"></label>
+        <p>高画质加入船体与岸物倒影，以及按距离和高度变化的海雾。默认关闭。</p>
         <p data-temporal-help>自由海试支持三种时域算法，沿用上方档位。其他场景、剖面和教学对照使用 WebGL。</p>
         ${field('fps','渲染帧率上限',[['0','跟随预设'],['30','30 帧'],['60','60 帧'],['120','120 帧']])}
         <details class="setting-details"><summary>光照与材质</summary>
@@ -40,7 +42,7 @@ export function installGameMenu(api) {
         ${field('lighting','水面光线渲染',[['auto','跟随预设'],['standard','标准'],['optical','屏幕空间追踪']])}
         <p>屏幕空间追踪显示船体倒影、水下折射和随水深变化的吸收效果。</p>
         ${field('sky','天空光照',[['auto','跟随预设'],['atmosphere','大气散射'],['basic','简洁天空']])}
-        ${field('sun','太阳高度',[['golden','金色斜阳 · 11°'],['morning','晨光 · 25°'],['day','日间 · 48°']])}
+        ${field('sun','太阳高度',[['golden','金色斜阳 · 11°'],['morning','晨光 · 25°'],['day','日间 · 48°'],['noon','正午 · 68°']])}
         ${field('skyPanorama','实拍 HDR 天空',[['auto','跟随预设'],['off','关闭'],['on','开启']])}
         ${field('volumetricClouds','体积云',[['auto','跟随预设'],['off','关闭'],['standard','标准'],['high','精细']])}
         ${field('volumetricFog','体积雾',[['auto','跟随预设'],['off','关闭'],['on','开启']])}
@@ -112,7 +114,7 @@ export function installGameMenu(api) {
       const supported=api.upscaleSupported();
       form.elements.upscale.disabled=!supported&&!navigator.gpu;
       form.elements.temporalTrial.disabled=!navigator.gpu;
-      form.elements.temporalEngine.disabled=!navigator.gpu||!form.elements.temporalTrial.checked;
+      form.elements.temporalEngine.disabled=form.elements.temporalHigh.disabled=!navigator.gpu||!form.elements.temporalTrial.checked;
       temporalHelp.textContent=api.temporalStatus()||temporalDescription;
       form.querySelector('[data-upscale-help]').textContent=supported?'WebGL 使用 FSR 1。百分比为场景相对输出的单边渲染比例。':navigator.gpu?'当前设备的 WebGL 使用原始分辨率。自由海试可尝试 WebGPU 时域超分。':'当前图形设备使用原始分辨率。';
     };

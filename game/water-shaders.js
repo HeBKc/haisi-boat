@@ -1,3 +1,4 @@
+import {trialWaterGLSL} from './trial-look.js';
 import { skyDetail, oceanDetail, oceanRipples } from './ocean-style.js';
 import { oceanBoundary, liquidBoundary } from './water-geometry.js';
 import { spectralSize, spectralWarp } from './spectral-ocean.js';
@@ -175,6 +176,7 @@ ${boundary}
 ${skyDetail}
 ${waterReflections}
 ${waterSpecular}
+${trialWaterGLSL}
 ${oceanRipples}
 ${waterFoam}
 void main(){
@@ -243,19 +245,25 @@ void main(){
   float glintVariance=min(.015,.15*(dot(normalDx,normalDx)+dot(normalDy,normalDy)));
   float fresnel=pow(1.-max(dot(eye,n),0.),3.);
   vec3 color=mix(vec3(.023,.143,.159),vec3(.32,.49,.49),fresnel*.82);
-  color+=vec3(1.,.82,.48)*filteredSunGlint(dot(reflect(-light,n),eye),190.,glintVariance)*2.5;
-  if(detail>.5){${oceanDetail}}
-  if(atmosphere>.5){
-    vec3 reflected=reflect(-eye,n);
-    float fres=.025+.975*pow(1.-max(0.,dot(eye,n)),5.);
-    color=mix(color,clearSky(reflected,light),min(.75,fres*.75));
-    color+=sunDisk(reflected,light)*fres*.24;
+  if(trialGrade>.5){
+    vec3 ray=reflect(-eye,n);
+    color=trialWaterColor(ray,light,.022+.88*pow(1.-max(dot(eye,n),0.),4.),glintVariance);
+  }else{
+    color+=vec3(1.,.82,.48)*filteredSunGlint(dot(reflect(-light,n),eye),190.,glintVariance)*2.5;
+    if(detail>.5){${oceanDetail}}
+    if(atmosphere>.5){
+      vec3 reflected=reflect(-eye,n);
+      float fres=.025+.975*pow(1.-max(0.,dot(eye,n)),5.);
+      color=mix(color,clearSky(reflected,light),min(.75,fres*.75));
+      color+=sunDisk(reflected,light)*fres*.24;
+    }
   }
   if(optical>.5 && dist<95.){
     vec3 tint=vec3(.009,.092,.106);
     vec3 enhanced=opticalWater(vWorld,n,eye,light,tint,detail>.5||atmosphere>.5);
     float sun=max(0.,dot(reflect(-light,n),eye));
-    enhanced+=vec3(1.,.78,.46)*(filteredSunGlint(sun,142.,glintVariance)*2.8+pow(sun,25.)*.11);
+    if(trialGrade>.5)enhanced+=trialWaterGlint(sun,glintVariance);
+    else enhanced+=vec3(1.,.78,.46)*(filteredSunGlint(sun,142.,glintVariance)*2.8+pow(sun,25.)*.11);
     color=mix(color,enhanced,1.-smoothstep(60.,95.,dist));
   }
   if(waterEffect>0){

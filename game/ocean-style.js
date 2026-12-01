@@ -1,5 +1,9 @@
+import {trialSkyGLSL} from './trial-look.js';
+
 export const skyDetail = `
 uniform float atmosphere;
+uniform float trialGrade;
+${trialSkyGLSL}
 uniform sampler2D skyPanorama;
 uniform float skyPanoramaBlend;
 float weatherHash(vec2 p) { return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
@@ -40,6 +44,11 @@ vec3 clearSky(vec3 ray,vec3 light){
   vec3 panorama=texture(skyPanorama,uv).rgb;
   vec3 tint=mix(vec3(1.14,.93,.78),vec3(1.03,1.06,1.15),smoothstep(.09,.73,light.y));
   return mix(base,panorama*tint,.77*smoothstep(-.07,.13,ray.y));
+}
+vec3 trialReflectionSky(vec3 ray,vec3 light){
+  vec3 sky=trialSky(ray,light);
+  if(skyPanoramaBlend>.5)sky=mix(sky,min(clearSky(ray,light),vec3(1.22)),.42);
+  return sky;
 }
 float cloudCover(vec3 ray,float time) {
   if(ray.y<=.025)return 0.;

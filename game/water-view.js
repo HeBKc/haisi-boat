@@ -49,7 +49,7 @@ export class WaterView {
       waterAtlas:uniform(texture),atlasSize:uniform(new T.Vector2(1,1)),
       hullCount:uniform(0),hullLength:uniform(1),hullBeam:uniform(1),hullInverse:uniform(new T.Matrix4()),
       hullSection:uniform(slots(hullStations,()=>new T.Vector4())),hullFlare:uniform(new Float32Array(hullStations)),
-      time:uniform(0),detail:uniform(0),atmosphere:uniform(0),lightDirection:uniform(world.lightOffset.clone().normalize()),
+      time:uniform(0),detail:uniform(0),trialGrade:uniform(0),atmosphere:uniform(0),lightDirection:uniform(world.lightOffset.clone().normalize()),
       ...skyPanoramaUniforms(),
       optical:uniform(0),sceneColor:uniform(null),sceneDepth:uniform(null),
       sceneProjection:uniform(new T.Matrix4()),

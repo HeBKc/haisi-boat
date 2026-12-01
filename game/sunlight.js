@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { skyDetail } from './ocean-style.js';
+import { seaLook } from './trial-look.js';
 
 export const sunlightVertex=`
 varying vec2 screenUV;
@@ -61,7 +62,7 @@ void main(){
 `;
 
 const uniform=value=>({value});
-const elevations={golden:11,morning:25,day:48};
+const elevations={golden:11,morning:25,day:48,noon:68};
 
 export function setSunlight(world,settings,graphics){
   const elevation=T.MathUtils.degToRad(elevations[settings.sun]??elevations.golden);
@@ -74,8 +75,11 @@ export function setSunlight(world,settings,graphics){
   const direction=world.water.shared.lightDirection.value.copy(world.lightOffset).normalize();
   const color=new T.Color().setRGB(
     Math.exp(-.028/(direction.y+.10)),Math.exp(-.077/(direction.y+.10)),Math.exp(-.152/(direction.y+.10)));
+  const seaTrial=Boolean(world.trial&&!world.temporalComparison);
+  world.water.shared.trialGrade.value=Number(seaTrial);
+  world.renderer.toneMappingExposure=seaTrial?T.MathUtils.lerp(1.10,.98,day):1;
   world.sun.color.copy(color);
-  world.sun.intensity=T.MathUtils.lerp(3.65,4.55,day);
+  world.sun.intensity=seaTrial?T.MathUtils.lerp(2.55,3.6,day):T.MathUtils.lerp(3.65,4.55,day);
   world.sun.position.copy(world.sun.target.position).add(world.lightOffset);
   world.sun.shadow.normalBias=graphics.shadows>=2048?.019:.035;
   world.sun.shadow.bias=-.00014;
@@ -85,8 +89,17 @@ export function setSunlight(world,settings,graphics){
   world.ambient.intensity=graphics.atmosphere?T.MathUtils.lerp(1.78,1.54,day):1.68;
   world.ambient.color.setRGB(T.MathUtils.lerp(.66,.81,day),.86,1);
   world.ambient.groundColor.setRGB(.29,.29,.26);
+  world.openWaterFog.color.set(0x8ba09e);
   world.waterFill.visible=graphics.atmosphere;
   world.waterFill.intensity=T.MathUtils.lerp(.55,.34,day);
+  if(seaTrial){
+    world.ambient.intensity=T.MathUtils.lerp(2.12,1.80,day);
+    world.ambient.groundColor.setRGB(.45,.49,.47);
+    const seaAir=seaLook.horizonWarm.map((channel,i)=>T.MathUtils.lerp(channel,seaLook.horizonDay[i],day));
+    world.openWaterFog.color.setRGB(...seaAir);
+    world.waterFill.visible=true;
+    world.waterFill.intensity=T.MathUtils.lerp(.72,.47,day);
+  }
   world.water.shared.atmosphere.value=Number(graphics.atmosphere);
   world.shafts.configure(graphics.shafts,color);
   if(reposition)world.cameraView('sun');

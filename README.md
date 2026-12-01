@@ -14,6 +14,8 @@ r78 在自由海试提供基于 `@pmndrs/upscaler` 的 WebGPU 时域重建。在
 
 r79 在「时域算法」中加入独立的 **FSR 2** 和 **FSR 3.1.4**。两项使用开源 `sp-fidelity` 的 Rust/WGSL 移植，与 Three.js 共用同一个 WebGPU 设备。设备能力不足时依次尝试 pmndrs 和 WebGL。两项均为超分，未开启插帧。真机帧率与功耗仍待测。[验证和复跑](docs/VALIDATION-r79.md) · [sp-fidelity](https://github.com/stevepryde/sp-fidelity)
 
+r80 统一自由海试在 WebGL 与 WebGPU 中的曝光、日照补光和海天配色。太阳高度可选 68° 正午，低角度日照的水面眩光更收敛。开启时域超分后，可在设置中单独启用「WebGPU 高画质海试」，增加船体入水倒影和随距离、海拔变化的海雾。[验证和复跑](docs/VALIDATION-r80.md) · [Cloudflare Pages 部署](docs/DEPLOY-PAGES.md)
+
 「菜单 → 设置 → 光照与材质」可以开启 WebGL 屏幕空间漫反射间接光。GLSL 从邻近可见表面估算一次有色漫反射，使用现有深度和颜色捕获，与 SSAO 共用低分辨率滤波。适用于船板、舱壁与船坞构件附近，默认关闭。
 
 r45 将刺桐港船场和二十件造船器械移至独立展览页。造船界面维持平静水面，启航时选定的水深用于自由试航的开阔水域海床。靠近岸线时，地形切换到高精度网格，邻近地块参与船体碰撞。泉州湾附近包含 14 级 Terrarium 高程瓦片，旧版 `?harbor=1` 链接可继续打开港口展览。

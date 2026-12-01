@@ -20,7 +20,7 @@ export const upscaleChoices=Object.entries(upscaleModes).map(([key,{label,ratio}
   [key,key==='off'?label:`${label} · ${Math.round(100/ratio)}%`]);
 
 export const defaultPreferences = Object.freeze({
-  graphics: 'auto', scale: 0, upscale:'off', temporalTrial:false, temporalEngine:'pmndrs', fps: 0, shadow: 'auto', effects: true, lighting: 'auto',
+  graphics: 'auto', scale: 0, upscale:'off', temporalTrial:false, temporalEngine:'pmndrs', temporalHigh:false, fps: 0, shadow: 'auto', effects: true, lighting: 'auto',
   sky: 'auto', shafts: 'auto', sun: 'golden',
   skyPanorama:'auto', volumetricClouds:'auto', volumetricFog:'auto', bloom:'auto',
   ambientOcclusion: 'auto', diffuseBounce:false, materialDetail: 'auto',
@@ -38,7 +38,7 @@ export function normalizePreferences(input = {}) {
     temporalEngine:['pmndrs','fsr2','fsr3'],
     scale: [0,.75,1,1.25,1.65,2], fps: [0,30,60,120], shadow: ['auto','off','low','high'],
     lighting: ['auto','standard','optical'], sky: ['auto','basic','atmosphere'],
-    shafts: ['auto','off','on'], sun: ['golden','morning','day'],
+    shafts: ['auto','off','on'], sun: ['golden','morning','day','noon'],
     skyPanorama:['auto','off','on'],volumetricClouds:['auto','off','standard','high'],
     volumetricFog:['auto','off','on'],bloom:['auto','off','on'],
     ambientOcclusion: ['auto','off','standard','high'], materialDetail: ['auto','basic','hd','relief'],
@@ -51,6 +51,7 @@ export function normalizePreferences(input = {}) {
   }
   if (typeof input.diffuseBounce === 'boolean') result.diffuseBounce=input.diffuseBounce;
   if (typeof input.effects === 'boolean') result.effects = input.effects;
+  if (typeof input.temporalHigh === 'boolean') result.temporalHigh=input.temporalHigh;
   if (typeof input.temporalTrial === 'boolean') result.temporalTrial=input.temporalTrial;
   return result;
 }
@@ -93,6 +94,7 @@ export function effectiveGraphics(settings, mobile) {
     fps: settings.fps || preset.fps,
     shadows: manualShadows[settings.shadow] ?? preset.shadows,
     effects: settings.effects,
+    temporalHigh: Boolean(settings.temporalHigh),
     optics: settings.lighting === 'optical' || (settings.lighting === 'auto' && preset.detail && settings.effects && !mobile),
     atmosphere: settings.sky === 'atmosphere' || (settings.sky === 'auto' && preset.shadows >= 2048),
     shafts: settings.shafts === 'on' || (settings.shafts === 'auto' && preset.shadows >= 2048 && settings.effects && !mobile),
