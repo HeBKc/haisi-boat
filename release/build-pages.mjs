@@ -3,11 +3,13 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 const root=fileURLToPath(new URL('../',import.meta.url));
-const destination=process.argv[2]?path.resolve(process.argv[2]):path.join(root,'deploy');
+const requested=process.argv[2];
+const workers=requested==='--workers';
+const destination=workers?path.join(root,'.haisi-workers-assets'):requested?path.resolve(requested):path.join(root,'deploy');
 const existing=await stat(destination).catch(error=>{
  if(error.code!=='ENOENT')throw error;
 });
-if(existing)throw Error(`The output directory already exists: ${destination}`);
+if(existing&&!workers)throw Error(`The output directory already exists: ${destination}`);
 await mkdir(path.dirname(destination),{recursive:true});
 const staging=await mkdtemp(path.join(path.dirname(destination),'.haisi-pages-'));
 const sourceFiles=['index.html','home.html','harbor.html','navigation.html','cargo.html','legacy.html','favicon.svg',
@@ -45,6 +47,7 @@ else import('./game/app.js');
   total+=size;
   largest=Math.max(largest,size);
  }
+ if(workers)await rm(destination,{recursive:true,force:true});
  await rename(staging,destination);
  console.log(`${destination}\n${files.length} files, ${(total/1048576).toFixed(2)} MiB total, largest ${(largest/1048576).toFixed(2)} MiB`);
 }finally{
