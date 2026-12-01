@@ -179,27 +179,35 @@ async function run(){
  };
  const probeTransmission=()=>evaluate(`(async()=>{
   const T=await import('/vendor/webgpu/three.webgpu.js');
+  const {uniform}=await import('/vendor/webgpu/three.tsl.js');
+  const {TemporalReflections}=await import('/game/temporal-reflections.js');
   const t=qaWorld.temporalTrial;
+  const scene=new T.Scene();
+  const ocean=new T.Mesh(new T.PlaneGeometry(30,30,12,12).rotateX(-Math.PI/2),new T.MeshBasicNodeMaterial());
   const sample=new T.Mesh(new T.BoxGeometry(10,.7,10),new T.MeshBasicNodeMaterial({color:0xffdc92}));
-  sample.position.set(t.ocean.position.x,-1.3,t.ocean.position.z);
-  t.scene.add(sample);
-  const camera=t.camera;
-  const position=camera.position.clone(),rotation=camera.quaternion.clone();
+  sample.position.y=-1.3;
+  scene.add(sample);
+  const camera=new T.PerspectiveCamera(42,1,.15,200);
+  camera.position.set(8,7,11);
+  camera.lookAt(sample.position);
+  const trial={renderer:t.renderer,world:t.world,pass:t.pass,ocean,scene,camera,
+   sky:new T.Object3D(),spray:{spray:new T.Object3D()},caps:new Map(),
+   boundaries:{...t.boundaries,reflection:{enabled:uniform(false),transform:uniform(new T.Matrix4())},
+    refraction:{enabled:uniform(true)}}};
+  const optics=new TemporalReflections(trial);
   const draft=qaWorld.draftViewOpen;
   qaWorld.draftViewOpen=true;
   try{
-   camera.position.set(sample.position.x+8,7,sample.position.z+11);
-   camera.lookAt(sample.position);
-   t.reflections.render(t);
-   const target=t.reflections.transmitted;
+   await t.framePending;
+   optics.render(trial);
+   const target=optics.transmitted;
    const data=await t.renderer.readRenderTargetPixelsAsync(target,0,0,target.width,target.height);
    let count=0;
    for(let i=3;i<data.length;i+=4)if(data[i]>0)count++;
    return count;
   }finally{
-   camera.position.copy(position);camera.quaternion.copy(rotation);
    qaWorld.draftViewOpen=draft;
-   sample.removeFromParent();sample.geometry.dispose();sample.material.dispose();
+   optics.dispose();ocean.geometry.dispose();ocean.material.dispose();sample.geometry.dispose();sample.material.dispose();
   }
  })()`);
  const probeWater=()=>evaluate(`(async()=>{
