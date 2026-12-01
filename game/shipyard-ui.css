@@ -352,3 +352,18 @@ body:not(.mobile-layout) #sail-controls > h2 {
   bottom: auto;
 }
 .mobile-layout:is([data-mobile-density=compact],.immersive-mode)[data-mobile-panel=""]:has(.workbench-selection:not([hidden])) #notice { top: var(--mobile-top); }
+
+body.night-interface {
+  --ink: #101520;
+  --surface: #19202e;
+  --surface-raised: #242d3e;
+  --panel: #131b2af7;
+  --line: #95a4c044;
+  --paper: #e1e9f3;
+  --muted: #a8b8cc;
+}
+body.night-interface dialog.game-menu {
+  background: #141e30;
+  border-color: var(--line);
+}
+body.night-interface .navigation-entry { background: #223149; }

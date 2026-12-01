@@ -20,10 +20,12 @@ export function waterMaterial(){
   const floats={count:uniform(0,'int'),inverse:uniformArray(slots(6,()=>new T.Matrix4()),'mat4'),
     size:uniformArray(slots(6,()=>new T.Vector3()),'vec3')};
   const waveEnergy=uniform(0),waterFx=uniform(0),speed=uniform(0);
-  const lightDirection=uniform(new T.Vector3(0,1,0));
+  const lightDirection=uniform(new T.Vector3(0,1,0)),night=uniform(0);
+  const lamp=uniform(new T.Vector4());
   const emptyReflection=new T.DataTexture(new Uint8Array(4),1,1);
   emptyReflection.needsUpdate=true;
   const reflection={enabled:uniform(false),map:texture(emptyReflection),transform:uniform(new T.Matrix4()),emptyReflection};
+  const refraction={enabled:uniform(false),map:texture(emptyReflection)};
 
   water.positionNode=Fn(()=>{
     positionPrevious.assign(vec3(positionGeometry.x,attribute('previousHeight','float'),positionGeometry.z));
@@ -98,12 +100,17 @@ export function waterMaterial(){
     const normal=temporalWaterNormal(normalWorld,eye).toVar();
     const fresnel=eye.dot(normal).clamp(0,1).oneMinus().pow(4).mul(.88).add(.022);
     const skyRay=reflect(eye.negate(),normal).toVar();
-    const sky=seaSky(skyRay,lightDirection).toVar();
+    const sky=seaSky(skyRay,lightDirection,night).toVar();
+    const deep=mix(vec3(...seaLook.deep),vec3(...seaLook.nightWater),night).toVar();
+    const clip=reflection.transform.mul(world);
+    const screen=clip.xy.div(clip.w).mul(vec2(.5,-.5)).add(.5).toVar();
     If(reflection.enabled,()=>{
-      const clip=reflection.transform.mul(world);
-      const uv=clip.xy.div(clip.w).mul(vec2(.5,-.5)).add(.5);
-      const hit=reflection.map.sample(uv).level(0).toVar();
-      sky.assign(mix(sky,hit.rgb.div(hit.a.max(.001)),hit.a));
+      const hit=reflection.map.sample(screen).level(0).toVar();
+      sky.assign(sky.mul(hit.a.oneMinus()).add(hit.rgb));
+    });
+    If(refraction.enabled,()=>{
+      const hit=refraction.map.sample(screen).level(0).toVar();
+      deep.assign(deep.mul(hit.a.oneMinus()).add(hit.rgb));
     });
     const sun=skyRay.dot(lightDirection).clamp(0,1);
     const dx=dFdx(normal).toVar(),dy=dFdy(normal).toVar();
@@ -111,10 +118,17 @@ export function waterMaterial(){
     const width=variance.mul(112).add(1);
     const glint=sun.pow(26).mul(seaLook.broadGlint)
       .add(sun.pow(float(112).div(width)).div(width).mul(seaLook.sharpGlint));
-    const waterTint=mix(vec3(...seaLook.deep),sky,fresnel).add(vec3(...seaLook.glint).mul(glint));
-    return mix(waterTint,vec3(.52,.65,.61),foam);
+    const moonGlint=sun.pow(24).mul(.04).add(sun.pow(95).mul(.22));
+    const lampRay=lamp.xyz.sub(positionWorld).toVar();
+    const lampDistance=lampRay.length().max(.12).toVar();
+    const lampGlint=skyRay.dot(lampRay.div(lampDistance)).max(0).pow(40)
+      .mul(lamp.w).mul(smoothstep(2,13,lampDistance).oneMinus()).div(lampDistance.add(1));
+    const waterTint=mix(deep,sky,fresnel)
+      .add(mix(vec3(...seaLook.glint).mul(glint),vec3(...seaLook.moon).mul(moonGlint),night))
+      .add(vec3(1,.46,.16).mul(lampGlint));
+    return mix(waterTint,mix(vec3(.52,.65,.61),vec3(.06,.09,.13),night),foam);
   })();
-  return {water,hull,field,floats,waveEnergy,waterFx,speed,lightDirection,reflection,hullDistance,fieldValue};
+  return {water,hull,field,floats,waveEnergy,waterFx,speed,lightDirection,night,lamp,reflection,refraction,hullDistance,fieldValue};
 }
 
 export function liquidUniforms(){

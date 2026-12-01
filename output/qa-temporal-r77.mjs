@@ -9,6 +9,7 @@ const root=path.resolve(process.argv[2]??process.cwd());
 const artifacts=path.resolve(process.env.HAISI_QA_OUTPUT??'output/r78');
 const software=process.env.HAISI_QA_SOFTWARE==='1';
 const temporalHigh=process.env.HAISI_QA_TEMPORAL_HIGH==='1';
+const graphicsRevision=process.env.HAISI_QA_R81==='1';
 const glOnly=process.env.HAISI_QA_WEBGL==='1';
 const benchmark=process.env.HAISI_QA_BENCHMARK==='1';
 const temporalEngine=process.env.HAISI_QA_TEMPORAL_ENGINE??'pmndrs';
@@ -62,12 +63,13 @@ async function run(){
  await new Promise((resolve,reject)=>{ws.onopen=resolve;ws.onerror=reject;});
  let sequence=0;
  const pending=new Map(),errors=[];
+ const recordError=value=>{if(!errors.includes(value)&&errors.length<40)errors.push(value);};
  ws.onmessage=event=>{
   const msg=JSON.parse(event.data);
   if(msg.id){const job=pending.get(msg.id);if(!job)return;pending.delete(msg.id);clearTimeout(job.timer);msg.error?job.reject(msg.error):job.resolve(msg.result);}
-  else if(msg.method==='Log.entryAdded'&&/feedback loop|GL_INVALID|WebGLProgram/.test(msg.params.entry.text))errors.push(msg.params.entry.text);
-  else if(msg.method==='Runtime.exceptionThrown')errors.push(msg.params.exceptionDetails.exception?.description??msg.params.exceptionDetails.text);
-  else if(msg.method==='Runtime.consoleAPICalled'&&msg.params.type==='error')errors.push(msg.params.args.map(a=>a.value??a.description).join(' '));
+  else if(msg.method==='Log.entryAdded'&&/feedback loop|GL_INVALID|WebGLProgram/.test(msg.params.entry.text))recordError(msg.params.entry.text);
+  else if(msg.method==='Runtime.exceptionThrown')recordError(msg.params.exceptionDetails.exception?.description??msg.params.exceptionDetails.text);
+  else if(msg.method==='Runtime.consoleAPICalled'&&msg.params.type==='error')recordError(msg.params.args.map(a=>a.value??a.description).join(' '));
  };
  const call=(method,params={})=>new Promise((resolve,reject)=>{
   const id=++sequence,timer=setTimeout(()=>{pending.delete(id);reject(Error(method+' timeout'));},55000);
@@ -146,6 +148,56 @@ async function run(){
   await evaluate("qaWorld.cameraView('perspective')");
   return lighting;
  };
+ const installLantern=()=>evaluate(`(()=>{
+  const mast=qaWorld.design.parts.find(part=>part.type==='mast');
+  qaWorld.events.place('lantern',[mast.position[0],2.55,mast.position[2]],false,mast.id);
+  const toggle=document.querySelector('#part-lamp');
+  toggle.click();
+  if(qaWorld.design.parts.at(-1).lightOn!==false)return false;
+  toggle.click();
+  const lamp=qaWorld.design.parts.at(-1);
+  return lamp.lightOn===true&&qaWorld.design.bonds.some(bond=>bond.b===lamp.id);
+ })()`);
+ const probeNight=async temporal=>{
+  await evaluate("document.querySelector('#trial-night').click()");
+  await waitFor(temporal?'qaWorld.night && qaWorld.temporalTrial.night && qaWorld.temporalTrial.lamps.length===1':
+                          'qaWorld.night && qaWorld.activeBoatLights.length===1');
+  await evaluate("qaWorld.cameraView('sun')");
+  await waitFor(temporal?'qaWorld.temporalTrial.view==="sun"':'qaWorld.view==="sun"');
+  await (temporal?captureTrial:shot)('r81-night-lantern');
+  const light=await evaluate('qaWorld.activeBoatLights[0].intensity');
+  assert(light>0);
+  await evaluate("document.querySelector('#trial-lights').click()");
+  await waitFor(temporal?'qaWorld.activeBoatLights.length===0 && qaWorld.temporalTrial.lamps.length===0':'qaWorld.activeBoatLights.length===0');
+  assert.equal(await evaluate('qaWorld.water.shared.waterLamp.value.w'),0);
+  await evaluate("document.querySelector('#trial-lights').click();document.querySelector('#trial-night').click()");
+  await waitFor('!qaWorld.night');
+ };
+ const probeTransmission=()=>evaluate(`(async()=>{
+  const T=await import('/vendor/webgpu/three.webgpu.js');
+  const t=qaWorld.temporalTrial;
+  const sample=new T.Mesh(new T.BoxGeometry(10,.7,10),new T.MeshBasicNodeMaterial({color:0xffdc92}));
+  sample.position.set(t.ocean.position.x,-1.3,t.ocean.position.z);
+  t.scene.add(sample);
+  const camera=t.camera;
+  const position=camera.position.clone(),rotation=camera.quaternion.clone();
+  const draft=qaWorld.draftViewOpen;
+  qaWorld.draftViewOpen=true;
+  try{
+   camera.position.set(sample.position.x+8,7,sample.position.z+11);
+   camera.lookAt(sample.position);
+   t.reflections.render(t);
+   const target=t.reflections.transmitted;
+   const data=await t.renderer.readRenderTargetPixelsAsync(target,0,0,target.width,target.height);
+   let count=0;
+   for(let i=3;i<data.length;i+=4)if(data[i]>0)count++;
+   return count;
+  }finally{
+   camera.position.copy(position);camera.quaternion.copy(rotation);
+   qaWorld.draftViewOpen=draft;
+   sample.removeFromParent();sample.geometry.dispose();sample.material.dispose();
+  }
+ })()`);
  const probeWater=()=>evaluate(`(async()=>{
   const T=await import('/vendor/webgpu/three.webgpu.js');
   const {waterMaterial}=await import('/game/temporal-water.js');
@@ -243,11 +295,16 @@ async function run(){
   return;
  }
  await call('Emulation.setDeviceMetricsOverride',{width:software?540:1090,height:software?500:720,deviceScaleFactor:1,mobile:false});
+ if(graphicsRevision&&glOnly)
+  await call('Page.addScriptToEvaluateOnNewDocument',{source:"Object.defineProperty(navigator,'gpu',{value:undefined});"});
  await goto('/home.html');await waitFor('document.readyState==="complete"');
  await evaluate(`localStorage.setItem('haisi-settings-v1',JSON.stringify({graphics:'low',waterEffects:'high',fps:30,upscale:'balanced',temporalTrial:${!glOnly},temporalEngine:${JSON.stringify(temporalEngine)},temporalHigh:${temporalHigh},diffuseBounce:${glOnly}}));`);
  await goto('/?play=1&qa=1');await waitFor('!document.querySelector("#loading")');await grab();await offscreen();
+ if(graphicsRevision)assert(await installLantern(),'lantern is placeable and its switch updates the blueprint');
  const launch=async()=>{
   await launchFFT();
+  await waitFor('!!document.querySelector("#throttle") || document.querySelector("#notice").textContent.startsWith("无法启动试航")');
+  assert(await evaluate('!!document.querySelector("#throttle")'),await evaluate('document.querySelector("#notice").textContent'));
   await waitFor(glOnly?'qaWorld.trial && qaWorld.upscaler.input && qaWorld.water.fields?.sea.length':
    'qaWorld.temporalTrial?.last && !qaWorld.temporalTrial.canvas.hidden');
  };
@@ -266,6 +323,19 @@ async function run(){
   await launch();
   assert(await evaluate('!qaWorld.temporalTrial && qaWorld.upscaler.spatial'));
   const lighting=await probeLighting(false);
+  if(graphicsRevision){
+   await changeSetting('refraction','on');
+   await waitFor('qaWorld.water.shared.refraction.value===1');
+   await probeNight(false);
+   assert(await evaluate(`(()=>{
+    document.querySelector('#game-menu-open').click();
+    document.querySelector('[data-menu-tab=settings]').click();
+    const fields=document.querySelector('.game-settings').elements;
+    const blocked=fields.temporalTrial.disabled&&[...fields.temporalEngine.options].every(o=>o.disabled);
+    document.querySelector('[data-menu-action=resume]').click();
+    return blocked;
+   })()`));
+  }
   await evaluate(`document.querySelector('#trial-cutaway').click()`);
   await waitFor('qaWorld.cutaway');
   await evaluate(`document.querySelector('#return-dock').click()`);
@@ -318,6 +388,12 @@ async function run(){
     return !data.some((value,index)=>index%4===3&&value>0);
    })()`);
    assert(empty,'an empty reflection capture falls back to sky');
+   if(graphicsRevision){
+    const refracted=await probeTransmission();
+    assert(refracted>0,'the underwater test surface contributes refraction pixels');
+    await probeNight(true);
+    console.log(JSON.stringify({refracted}));
+   }
    await changeSetting('temporalHigh',false);
    await waitFor('!qaWorld.temporalTrial.reflections && !qaWorld.temporalTrial.scene.fogNode');
    await changeSetting('temporalHigh',true);
@@ -363,6 +439,35 @@ async function run(){
   if(temporalHigh)assert(mobile.reflection[0]<=320&&mobile.reflection[1]<=240);
   else assert.equal(mobile.reflection,null);
   assert(mobile.input<mobile.output);
+  if(graphicsRevision){
+   await evaluate("document.querySelector('#return-dock').click()");
+   await evaluate("if(document.querySelector('#dialog').open)document.querySelector('#dialog').close()");
+   await changeSetting('scale',.75);
+   await changeSetting('graphics','ultra');
+   assert.deepEqual(await evaluate(`({
+    mobile:qaWorld.mobileGraphics,level:qaWorld.graphics.level,scale:qaWorld.renderer.getPixelRatio(),
+    gi:qaWorld.ambientOcclusion.gi.samples,water:qaWorld.water.ocean.geometry.parameters.widthSegments,
+   })`),{mobile:true,level:'ultra',scale:1.65,gi:64,water:320});
+   await changeSetting('scale',.75);
+   const restored=await evaluate(`(()=>{
+    document.querySelector('#game-menu-open').click();
+    document.querySelector('[data-menu-tab=settings]').click();
+    document.querySelector('[data-reapply-preset]').click();
+    document.querySelector('[data-menu-action=resume]').click();
+    return qaWorld.renderer.getPixelRatio();
+   })()`);
+   assert.equal(restored,1.65);
+   if(process.env.HAISI_QA_ULTRA==='1'){
+    await changeSetting('scale',.75);
+    await changeSetting('shadow','low');
+    await changeSetting('upscale','performance');
+    await changeSetting('temporalTrial',true);
+    await changeSetting('temporalEngine',temporalEngine);
+    await launch();
+    await waitFor('qaWorld.temporalTrial.oceanSegments===152 && qaWorld.temporalTrial.sun.castShadow && qaWorld.temporalTrial.reflections.steps.value===48');
+    await captureTrial('r81-temporal-ultra');
+   }
+  }
   console.log(JSON.stringify({path:software?'WebGPU offscreen':'WebGPU',desktop,mobile,water,effects,lighting,reflectionPixels,errors}));
  }
  assert.deepEqual(errors,[]);

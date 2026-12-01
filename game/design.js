@@ -24,6 +24,7 @@ export const CATALOG=[
  {type:'cargo',name:'贸易货箱',category:'payload',icon:'crate',size:[1.3,1.1,1.2],density:440,description:'运输货物。体积、密度、位置决定载荷与重心。'},
  {type:'barrel',name:'储水桶',category:'payload',icon:'barrel',size:[.85,1.15,.85],density:780,description:'圆木桶与金属箍。可作为货物或压载。'},
  {type:'ballast',name:'压载石',category:'payload',icon:'ballast',size:[1.8,.45,1],density:2600,description:'高密度压载，低放可以改善稳性，但会增加吃水。'},
+ {type:'lantern',name:'船灯',category:'utility',icon:'lantern',size:[.42,.54,.42],density:36,description:'可放置于甲板或支架。可单独开关，开启后照亮附近的船板、帆和海面。'},
  {type:'pump',name:'舱底泵',category:'utility',icon:'pump',size:[.6,.9,.6],density:420,description:'实验性泵，按所在舱区排水；缩放改变排量。'},
  {type:'engine',name:'试验推进器',category:'utility',icon:'engine',size:[1.3,.8,.8],density:600,description:'供自由试验的动力部件，非宋船历史构件。油门控制其推力。'},
 ];
@@ -117,6 +118,7 @@ export function validateDesign(d){
  for(const p of value.parts)if(p.construction!==undefined&&
   (!['deck','bulkhead','frame'].includes(p.construction)||
    !(p.type==='patch'&&p.construction==='deck'&&p.seal?.method==='fitted')&&(!['panel','beam'].includes(p.type)||!p.wood?.loft)))throw Error('内构材料记录无效');
+ for(const p of value.parts)if(p.lightOn!==undefined&&(p.type!=='lantern'||typeof p.lightOn!=='boolean'))throw Error('船灯状态无效');
  for(const p of value.parts)if(p.rig!==undefined){
   if(p.type!=='sail')throw Error('帆型只能用于船帆');
   validateSail(p.rig);

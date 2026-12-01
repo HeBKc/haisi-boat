@@ -23,7 +23,8 @@ uniform mat4 projection;
 uniform vec2 depthPixel;
 uniform float radius;
 uniform int sampleCount;
-uniform bool useBounce;
+uniform int bounceSamples;
+uniform float bounceRadius;
 uniform sampler2D opaqueColor;
 
 void main(){
@@ -42,7 +43,7 @@ void main(){
   vec3 binormal=cross(normal,tangent);
   float rotation=6.283185*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
   float occluded=0.;
-  for(int i=0;i<20;i++){
+  for(int i=0;i<32;i++){
     if(i>=sampleCount)break;
     float index=float(i),angle=rotation+index*2.399963;
     float elevation=.12+.88*(index+.5)/float(sampleCount);
@@ -59,33 +60,39 @@ void main(){
   }
   float shade=sampleCount>0?max(.38,1.-2.25*occluded/float(sampleCount)):1.;
   vec3 bounce=vec3(0.);
-  if(useBounce){
-    // One local diffuse bounce from visible opaque surfaces. Scene color
-    // comes from the capture before applying this pass, with no feedback.
-    for(int i=0;i<8;i++){
+  if(bounceSamples>0){
+    // Gather colored diffuse irradiance from several radii around the
+    // receiver. Reject depth discontinuities and back-facing donors.
+    for(int i=0;i<64;i++){
+      if(i>=bounceSamples)break;
       float index=float(i),angle=rotation+index*2.399963;
-      float extent=.32+1.38*(index+.5)/8.;
+      float fraction=(index+.5)/float(bounceSamples);
+      float extent=bounceRadius*mix(.10,1.,fraction*fraction);
       vec3 direction=cos(angle)*tangent+sin(angle)*binormal;
-      vec3 point=center+extent*(direction+normal*.5);
+      vec3 point=center+extent*(direction+normal*mix(.09,.85,fract(index*.618+.35)));
       vec4 clip=projection*vec4(point,1.);
       if(clip.w<=0.)continue;
       vec2 uv=clip.xy/clip.w*.5+.5;
       if(any(lessThanEqual(uv,depthPixel))||any(greaterThanEqual(uv,1.-depthPixel)))continue;
       vec3 hit=viewPosition(uv),delta=hit-center;
       float distanceToHit=length(delta);
-      if(distanceToHit<.12||distanceToHit>1.85||hit.z < -120.)continue;
+      if(distanceToHit<.10||distanceToHit>bounceRadius||hit.z < -120.)continue;
       float receiver=max(0.,dot(normal,delta/distanceToHit)-.065);
       if(receiver<=0.)continue;
       vec3 hitX=viewPosition(uv+vec2(depthPixel.x,0.))-hit;
       vec3 hitY=viewPosition(uv+vec2(0.,depthPixel.y))-hit;
+      vec3 otherX=hit-viewPosition(uv-vec2(depthPixel.x,0.));
+      vec3 otherY=hit-viewPosition(uv-vec2(0.,depthPixel.y));
+      if(abs(otherX.z)<abs(hitX.z))hitX=otherX;
+      if(abs(otherY.z)<abs(hitY.z))hitY=otherY;
       vec3 donor=cross(hitX,hitY);
       float facing=max(0.,dot(donor*inversesqrt(max(dot(donor,donor),1e-12)),-delta/distanceToHit));
-      float falloff=1.-smoothstep(.38,1.85,distanceToHit);
-      if(max(length(hitX),length(hitY))>.28)continue;
-      bounce+=min(texture2D(opaqueColor,uv).rgb,vec3(2.))*receiver*facing*falloff;
+      float falloff=(1.-smoothstep(bounceRadius*.45,bounceRadius,distanceToHit))/(1.+.42*distanceToHit*distanceToHit);
+      if(max(length(hitX),length(hitY))>max(.24,-hit.z*.026))continue;
+      bounce+=min(texture2D(opaqueColor,uv).rgb,vec3(5.))*receiver*facing*falloff;
     }
   }
-  gl_FragColor=vec4(min(bounce*.25,vec3(1.)),shade);
+  gl_FragColor=vec4(min(bounce*(3.1/max(1.,float(bounceSamples))),vec3(1.6)),shade);
 }
 `;
 
@@ -111,12 +118,18 @@ void main(){
 `;
 
 const uniform=value=>({value});
+const giTiers={
+  off:{samples:0,radius:1.8,scale:0,cap:[0,0]},
+  standard:{samples:12,radius:1.9,scale:.46,cap:[720,520]},
+  high:{samples:28,radius:3.2,scale:.65,cap:[1200,840]},
+  cinematic:{samples:64,radius:4.8,scale:.85,cap:[1920,1200]},
+};
 export class AmbientOcclusion {
   constructor(){
     this.quality='off';
-    this.bounce=false;
+    this.gi=giTiers.off;
     this.uniforms={
-      contactAO:uniform(null),contactAOScreen:uniform(new T.Vector2(1,1)),contactAOEnabled:uniform(false)
+      contactAO:uniform(null),contactAOScreen:uniform(new T.Vector2(1,1)),contactAOEnabled:uniform(false),contactGIStrength:uniform(1)
     };
     this.depth={
       sceneDepth:uniform(null),inverseProjection:uniform(new T.Matrix4()),
@@ -127,7 +140,7 @@ export class AmbientOcclusion {
     });
     this.estimate=pass(estimateFragment,{
       projection:uniform(new T.Matrix4()),depthPixel:uniform(new T.Vector2()),
-      radius:uniform(.85),sampleCount:uniform(12),useBounce:uniform(false),opaqueColor:uniform(null),
+      radius:uniform(.85),sampleCount:uniform(12),bounceSamples:uniform(0),bounceRadius:uniform(1.8),opaqueColor:uniform(null),
     });
     this.filter=pass(filterFragment,{occlusionSource:uniform(null),filterStep:uniform(new T.Vector2())});
     this.scene=new T.Scene();
@@ -138,11 +151,18 @@ export class AmbientOcclusion {
     this.targets=[];
   }
 
+  get bounce(){return this.gi.samples>0;}
   get enabled(){return this.quality!=='off'||this.bounce;}
 
-  configure(quality,bounce=false){
+  giScale(size){
+    const {scale,cap}=this.gi;
+    return Math.min(scale,cap[0]/size.x,cap[1]/size.y);
+  }
+
+  configure(quality,bounce='off',strength=1){
     this.quality=quality;
-    this.bounce=bounce;
+    this.gi=giTiers[bounce===true?'standard':bounce]??giTiers.off;
+    this.uniforms.contactGIStrength.value=strength;
     this.pause();
     if(this.enabled)return;
     for(const target of this.targets)target.dispose();
@@ -160,10 +180,15 @@ export class AmbientOcclusion {
     if(renderSize)drawingSize.copy(renderSize);
     else renderer.getDrawingBufferSize(drawingSize);
     const high=this.quality==='high';
-    const scale=Math.min(high?.55:.42,(high?920:680)/drawingSize.x,(high?660:490)/drawingSize.y);
+    const scale=Math.max(this.giScale(drawingSize),
+      Math.min(high?.62:.42,(high?1120:680)/drawingSize.x,(high?820:490)/drawingSize.y));
     const width=Math.max(1,Math.round(drawingSize.x*scale));
     const height=Math.max(1,Math.round(drawingSize.y*scale));
-    if(!this.targets.length)this.targets=Array.from({length:2},()=>new T.WebGLRenderTarget(width,height,{depthBuffer:false}));
+    const type=this.gi.samples>=28&&renderer.extensions.has('EXT_color_buffer_float')?T.HalfFloatType:T.UnsignedByteType;
+    if(this.targets[0]?.texture.type!==type){
+      for(const target of this.targets)target.dispose();
+      this.targets=Array.from({length:2},()=>new T.WebGLRenderTarget(width,height,{depthBuffer:false,type}));
+    }
     for(const target of this.targets)target.setSize(width,height);
     const [a,b]=this.targets;
     this.depth.sceneDepth.value=depthTarget.depthTexture;
@@ -172,8 +197,9 @@ export class AmbientOcclusion {
     estimate.projection.value.copy(camera.projectionMatrix);
     estimate.depthPixel.value.set(1/depthTarget.width,1/depthTarget.height);
     estimate.radius.value=high?1.05:.82;
-    estimate.sampleCount.value=high?20:this.quality==='off'?0:12;
-    estimate.useBounce.value=this.bounce;
+    estimate.sampleCount.value=high?(this.gi.samples===64?32:24):this.quality==='off'?0:12;
+    estimate.bounceSamples.value=this.gi.samples;
+    estimate.bounceRadius.value=this.gi.radius;
     estimate.opaqueColor.value=this.bounce?depthTarget.texture:null;
     const filter=this.filter.uniforms;
     try{

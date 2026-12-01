@@ -20,7 +20,7 @@ export function makeCitongBuildSite(world){
  const shore=new T.Group();
  shore.position.z=offsetZ;
  parent.add(shore);
- const mist={time:water.shared.time,lightDirection:water.shared.lightDirection,
+ const mist={nightScene:water.shared.nightScene,time:water.shared.time,lightDirection:water.shared.lightDirection,
   mistColor:{value:new T.Color('#a7b0ae')},mistRiverOffset:{value:offsetZ}};
  const backdrop=buildCitongWater(parent,ambientOcclusion,mist,{offsetZ,reflect:false});
  const materials=citongMaterials(),s=model(shore);
@@ -45,5 +45,5 @@ export function makeCitongBuildSite(world){
   applyRiverMist(material,mist);
   if(material.userData.timberFinish)applyTimberFinish(material);
  }
- return {root:parent,sky:backdrop.sky,river:backdrop.river,lightHeading:citongSun,update};
+ return {root:parent,sky:backdrop.sky,river:backdrop.river,lightHeading:citongSun,mistColor:mist.mistColor.value,update};
 }

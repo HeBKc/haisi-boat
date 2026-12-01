@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {ShipWorld} from './world.js';
-import {makeDesign,designStats} from './design.js';
+import {makeDesign,makePart,designStats,section} from './design.js';
 import {loadPreferences,storePreferences} from './preferences.js';
 import {NavigationVoyage,project,unproject,chartBounds,start,destination,measurement} from './navigation-model.js';
 import {NavigationDepth,navigationEnvironment,meanNavigationWind} from './navigation-environment.js';
@@ -20,6 +20,14 @@ const hours=seconds=>{
 const feedback=text=>{$('#nav-feedback').textContent=text;};
 const seaEnvironment=navigationEnvironment(),depthSampler=new NavigationDepth();
 let preferences=loadPreferences();
+let nightNavigation=preferences.timeOfDay!=='day';
+function applyNavigationGraphics(){
+ world.setQuality({...preferences,timeOfDay:nightNavigation?'night':'day',boatLights:nightNavigation&&preferences.boatLights});
+ document.body.classList.toggle('night-navigation',nightNavigation);
+ const toggle=$('#nav-night');
+ toggle.setAttribute('aria-pressed',String(nightNavigation));
+ toggle.textContent=nightNavigation?'白天':'夜航';
+}
 let depthPending=false,depthAt=null;
 const visualWavePosition={x:0,z:0};
 const seaStatus=document.createElement('p');seaStatus.id='nav-sea-environment';
@@ -232,18 +240,20 @@ try{
  }});
  const design=makeDesign();
  design.parts=design.parts.filter(part=>['mast','sail','rudder'].includes(part.type)||part.name==='艉舵承');
+ design.parts.push(makePart('lantern',[-3,section(design.hull,-3).sheer,1.1]));
  world.stats=designStats(design);
  const waterPreset=$('#nav-water-preset');
  waterPreset.value=preferences.waterEffects;
  waterPreset.onchange=()=>{
   preferences={...preferences,waterEffects:waterPreset.value};
   storePreferences(preferences);
-  world.setQuality(preferences);
+  applyNavigationGraphics();
  };
  bindUpscaleSelect($('#nav-upscale'),world.upscaler,upscale=>{
   preferences={...preferences,upscale};
-  world.setQuality(preferences);
+  applyNavigationGraphics();
  });
+ $('#nav-night').onclick=()=>{nightNavigation=!nightNavigation;applyNavigationGraphics();};
  world.water.dockEnvironment=seaEnvironment;
  world.setDesign(design);
  world.dock.visible=false;world.land.visible=false;world.gizmo.detach();
@@ -254,6 +264,7 @@ try{
  world.controls.minDistance=13;world.controls.maxDistance=45;world.controls.maxPolarAngle=1.45;
  world.camera.far=3000;world.camera.updateProjectionMatrix();
  world.scene.fog.density=.0008;world.controls.update();
+ applyNavigationGraphics();
  $('#nav-loading').remove();restart();
 }catch(error){
  console.error(error);$('#nav-loading').textContent='海景加载失败，请通过 Launch.cmd 打开并启用 WebGL。';

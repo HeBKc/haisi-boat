@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { skyDetail } from './ocean-style.js';
 import { seaLook } from './trial-look.js';
+import { isNightScene } from './preferences.js';
 
 export const sunlightVertex=`
 varying vec2 screenUV;
@@ -65,12 +66,16 @@ const uniform=value=>({value});
 const elevations={golden:11,morning:25,day:48,noon:68};
 
 export function setSunlight(world,settings,graphics){
-  const elevation=T.MathUtils.degToRad(elevations[settings.sun]??elevations.golden);
-  const reposition=world.design&&world.view==='sun'&&world.sunElevation!==elevation;
+  const night=isNightScene(settings,Boolean(world.trial&&!world.temporalComparison));
+  const elevation=T.MathUtils.degToRad(night?34:elevations[settings.sun]??elevations.golden);
+  const reposition=world.design&&world.view==='sun'&&(world.sunElevation!==elevation||world.night!==Boolean(night));
   const [x,,z]=world.buildSite?.root.visible?world.buildSite.lightHeading:[-.695,0,-.719];
   const toward=new T.Vector3(x,0,z).normalize();
   const day=T.MathUtils.smoothstep(Math.sin(elevation),.16,.73);
   world.sunElevation=elevation;
+  world.night=Boolean(night);
+  world.water.shared.nightScene.value=Number(night);
+  world.scene.background.set(night?0x101827:0x819698);
   world.lightOffset.set(toward.x*Math.cos(elevation),Math.sin(elevation),toward.z*Math.cos(elevation)).multiplyScalar(152);
   const direction=world.water.shared.lightDirection.value.copy(world.lightOffset).normalize();
   const color=new T.Color().setRGB(
@@ -100,8 +105,24 @@ export function setSunlight(world,settings,graphics){
     world.waterFill.visible=true;
     world.waterFill.intensity=T.MathUtils.lerp(.72,.47,day);
   }
+  if(night){
+    world.renderer.toneMappingExposure=1.2;
+    world.sun.color.setRGB(...seaLook.moon);
+    world.sun.intensity=.46;
+    world.ambient.color.setRGB(.38,.52,.85);
+    world.ambient.groundColor.setRGB(.09,.135,.24);
+    world.ambient.intensity=.41;
+    world.waterFill.intensity=.15;
+    world.waterFill.visible=true;
+    world.openWaterFog.color.setRGB(...seaLook.nightHorizon);
+  }
+  if(world.terrain.fog){
+    world.dayTerrainFog??=world.terrain.fog.color.clone();
+    world.terrain.fog.color.copy(night?world.openWaterFog.color:world.dayTerrainFog);
+  }
   world.water.shared.atmosphere.value=Number(graphics.atmosphere);
-  world.shafts.configure(graphics.shafts,color);
+  world.buildSite?.mistColor.set(night?0x20314a:0xa7b0ae);
+  world.shafts.configure(graphics.shafts&&!night,color);
   if(reposition)world.cameraView('sun');
 }
 

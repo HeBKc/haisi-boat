@@ -8,6 +8,8 @@ import {waterMaterial,liquidUniforms,TemporalSpray} from './temporal-water.js';
 import {createTrialSky} from './temporal-look.js';
 import {TemporalReflections} from './temporal-reflections.js';
 
+const oceanSegments={low:96,standard:104,high:120,ultra:152};
+
 export class TemporalTrial{
   static async create(world,engine='pmndrs'){
     const options={antialias:false,powerPreference:world.mobileGraphics?'low-power':'high-performance'};
@@ -66,8 +68,18 @@ export class TemporalTrial{
     this.sun=new T.DirectionalLight();
     this.fill=new T.DirectionalLight();
     this.scene.add(this.ambient,this.sun,this.sun.target,this.fill);
+    this.lamps=[];
 
-    const segments=96;
+    this.boundaries=waterMaterial();
+    this.ocean=new T.Mesh(this.oceanPatch(),this.boundaries.water);
+    this.ocean.frustumCulled=false;
+    this.sky=createTrialSky(this.boundaries.lightDirection,this.boundaries.night);
+    this.scene.add(this.ocean,this.sky);
+    this.spray=new TemporalSpray(renderer,this.scene,world.water.spray);
+  }
+
+  oceanPatch(){
+    const segments=this.oceanSegments=oceanSegments[this.world.graphics.level];
     const axis=this.axis=oceanAxis(segments,3700);
     const spacing=axis.map((_,i)=>(axis[Math.min(segments,i+1)]-axis[Math.max(0,i-1)])*.5);
     this.swellWeights=new Float32Array((segments+1)**2);
@@ -85,12 +97,7 @@ export class TemporalTrial{
     patch.attributes.normal.setUsage(T.DynamicDrawUsage);
     const history=new T.BufferAttribute(new Float32Array(position.count),1).setUsage(T.DynamicDrawUsage);
     patch.setAttribute('previousHeight',history);
-    this.boundaries=waterMaterial();
-    this.ocean=new T.Mesh(patch,this.boundaries.water);
-    this.ocean.frustumCulled=false;
-    this.sky=createTrialSky(this.boundaries.lightDirection);
-    this.scene.add(this.ocean,this.sky);
-    this.spray=new TemporalSpray(renderer,this.scene,world.water.spray);
+    return patch;
   }
 
   async start(){await this.pass.init();}
@@ -130,7 +137,7 @@ export class TemporalTrial{
 
   resize(ratio){
     const {x,y}=this.world.upscaler.outputSize;
-    const pixelBudget=this.world.mobileGraphics?1000000:4000000;
+    const pixelBudget=this.world.graphics.level==='ultra'?6000000:this.world.mobileGraphics?1800000:4000000;
     const limit=this.renderer.backend.device.limits.maxTextureDimension2D;
     const scale=Math.min(1,limit/Math.max(x,y,1),Math.sqrt(pixelBudget/Math.max(1,x*y)));
     const width=Math.max(2,Math.floor(x*scale)),height=Math.max(2,Math.floor(y*scale));
@@ -162,7 +169,11 @@ export class TemporalTrial{
         const mapped=Array.isArray(node.material)?materials.map(material=>this.material(material)):this.material(node.material);
         let mesh=this.pairs.get(node);
         if(!mesh){
-          mesh=new T.Mesh(node.geometry,mapped);
+          mesh=node.isInstancedMesh?new T.InstancedMesh(node.geometry,mapped,node.instanceMatrix.count):new T.Mesh(node.geometry,mapped);
+          if(node.isInstancedMesh){
+            mesh.instanceMatrix=node.instanceMatrix;
+            mesh.instanceColor=node.instanceColor;
+          }
           mesh.matrixAutoUpdate=false;
           this.pairs.set(node,mesh);
           this.scene.add(mesh);
@@ -172,11 +183,33 @@ export class TemporalTrial{
         }
         mesh.matrix.copy(node.matrixWorld);
         mesh.matrixWorldNeedsUpdate=true;
+        if(node.isInstancedMesh)mesh.count=node.count;
+        const shadows=world.graphics.level==='ultra'&&world.graphics.shadows>0;
+        mesh.castShadow=shadows&&node.castShadow;
+        mesh.receiveShadow=shadows&&node.receiveShadow;
         mesh.renderOrder=node.renderOrder;
       });
     }
     for(const [node,mesh] of this.pairs)if(!seen.has(node)){mesh.removeFromParent();this.pairs.delete(node);}
     for(const [source,copy] of this.materials)if(!used.has(source)){copy.dispose();this.materials.delete(source);}
+  }
+
+  syncLamps(){
+    const sources=this.world.activeBoatLights;
+    while(this.lamps.length>sources.length)this.lamps.pop().removeFromParent();
+    while(this.lamps.length<sources.length){
+      const lamp=new T.PointLight();
+      this.lamps.push(lamp);
+      this.scene.add(lamp);
+    }
+    for(const [index,source] of sources.entries()){
+      const lamp=this.lamps[index];
+      source.getWorldPosition(lamp.position);
+      lamp.color.copy(source.color);
+      lamp.intensity=source.intensity;
+      lamp.distance=source.distance;
+      lamp.decay=source.decay;
+    }
   }
 
   syncWater(trial){
@@ -186,6 +219,8 @@ export class TemporalTrial{
     const {hull,field,floats,waveEnergy,waterFx,speed,lightDirection}=this.boundaries;
     const {uniforms:u,shared}=view;
     lightDirection.value.copy(shared.lightDirection.value);
+    this.boundaries.night.value=shared.nightScene.value;
+    this.boundaries.lamp.value.copy(shared.waterLamp.value);
     hull.count.value=shared.hullCount.value;
     hull.length.value=shared.hullLength.value;
     hull.beam.value=shared.hullBeam.value;
@@ -272,20 +307,27 @@ export class TemporalTrial{
     }
   }
 
-  updateReflections(enabled=this.world.graphics.temporalHigh){
-    if(enabled===Boolean(this.reflections))return;
-    const {reflection}=this.boundaries;
-    if(enabled){
-      this.reflections=new TemporalReflections(this);
-      reflection.map.value=this.reflections.result.texture;
-      this.scene.fogNode=this.reflections.fog;
+  updateReflections(active=true){
+    const graphics=this.world.graphics;
+    const reflected=active&&(graphics.temporalHigh||graphics.optics);
+    const refracted=active&&(graphics.refraction||graphics.temporalHigh&&this.world.qualitySettings.refraction==='auto');
+    const fog=active&&(graphics.temporalHigh||graphics.level==='ultra');
+    const {reflection,refraction}=this.boundaries;
+    if(reflected===reflection.enabled.value&&refracted===refraction.enabled.value&&fog===Boolean(this.scene.fogNode))return;
+    if(reflected||refracted||fog){
+      this.reflections??=new TemporalReflections(this);
+      reflection.map.value=reflected?this.reflections.result.texture:reflection.emptyReflection;
+      refraction.map.value=refracted?this.reflections.transmitted.texture:reflection.emptyReflection;
+      this.scene.fogNode=fog?this.reflections.fog:null;
     }else{
       reflection.map.value=reflection.emptyReflection;
+      refraction.map.value=reflection.emptyReflection;
       this.scene.fogNode=null;
       this.reflections.dispose();
       this.reflections=null;
     }
-    reflection.enabled.value=enabled;
+    reflection.enabled.value=reflected;
+    refraction.enabled.value=refracted;
     this.pass.upscaler.resetHistory();
   }
 
@@ -311,10 +353,17 @@ export class TemporalTrial{
     this.resize(ratio);
     const {world,camera,ambient,sun,fill,ocean}=this;
     const trial=world.trial;
-    const cameraCut=this.view!==world.view||this.trial!==trial||this.sunElevation!==world.sunElevation||now-this.last>400;
+    if(this.oceanSegments!==oceanSegments[world.graphics.level]){
+      this.updateReflections(false);
+      ocean.geometry.dispose();
+      ocean.geometry=this.oceanPatch();
+      this.reset();
+    }
+    const cameraCut=this.view!==world.view||this.trial!==trial||this.sunElevation!==world.sunElevation||this.night!==world.night||now-this.last>400;
     if(cameraCut)this.reset();
     this.view=world.view;
     this.sunElevation=world.sunElevation;
+    this.night=world.night;
     this.trial=trial;
     this.renderer.toneMappingExposure=world.renderer.toneMappingExposure;
     this.scene.fog.color.copy((world.scene.fog??world.openWaterFog).color);
@@ -330,6 +379,16 @@ export class TemporalTrial{
     }
     ambient.groundColor.copy(world.ambient.groundColor);
     sun.target.position.copy(world.sun.target.position);
+    const shadows=world.graphics.level==='ultra'&&world.graphics.shadows>0;
+    this.renderer.shadowMap.enabled=sun.castShadow=shadows;
+    if(shadows){
+      const size=Math.min(world.graphics.shadows,2048);
+      sun.shadow.mapSize.set(size,size);
+      sun.shadow.camera.copy(world.sun.shadow.camera);
+      sun.shadow.bias=world.sun.shadow.bias;
+      sun.shadow.normalBias=world.sun.shadow.normalBias;
+    }
+    this.syncLamps();
     this.syncMeshes();
     this.syncWater(trial);
     world.water.spray.update(trial,world.elapsed,trial.environment,world.water.uniforms.waveOffset.value,
@@ -363,7 +422,7 @@ export class TemporalTrial{
     if(warming)device.pushErrorScope('validation');
     try{
       this.updateReflections();
-      this.reflections?.render(this);
+      if(this.boundaries.reflection.enabled.value||this.boundaries.refraction.enabled.value)this.reflections.render(this);
       this.spray.update(this.pass,camera);
       this.pass.renderScene(this.scene,camera,this.last?Math.min(.1,(now-this.last)/1000):1/60);
       this.last=now;

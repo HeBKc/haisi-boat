@@ -1,6 +1,7 @@
 import {TerrainScene} from './terrain-scene.js';
 import {buildDock} from './dock-scene.js';
 import * as T from 'three';
+import {updateBoatLights} from './boat-lights.js';
 import {OrbitControls} from '../vendor/OrbitControls.js';
 import {TransformControls} from '../vendor/TransformControls.js';
 import {materials,buildHull,buildPart,box,cylinder,tube,mesh,disposeGroup} from './assets.js';
@@ -24,7 +25,7 @@ export class ShipWorld{
   this.ambientOcclusion=new AmbientOcclusion();this.materialQuality=new MaterialQuality(this);
   this.water=new WaterView(this);this.shafts=new SunShafts(this.water.shared);this.makeSky();this.makeLandscape();this.makeDock();this.makeReefs();
   if(buildSite){this.buildSite=buildSite(this);this.syncBuildSite();}
-  this.boat=new T.Group();this.boat.rotation.order='YZX';this.boat.position.y=2.2;this.scene.add(this.boat);this.partNodes=new Map();this.handleGroup=new T.Group();this.boat.add(this.handleGroup);this.proxy=new T.Object3D();this.boat.add(this.proxy);this.outline=new T.BoxHelper(new T.Object3D(),0xe1b86a);this.outline.visible=false;this.scene.add(this.outline);
+  this.boat=new T.Group();this.boat.rotation.order='YZX';this.boat.position.y=2.2;this.scene.add(this.boat);this.partNodes=new Map();this.activeBoatLights=[];this.lampWorldPosition=new T.Vector3();this.handleGroup=new T.Group();this.boat.add(this.handleGroup);this.proxy=new T.Object3D();this.boat.add(this.proxy);this.outline=new T.BoxHelper(new T.Object3D(),0xe1b86a);this.outline.visible=false;this.scene.add(this.outline);
   this.gizmo=new TransformControls(this.camera,this.renderer.domElement);this.gizmo.setSize(.82);this.scene.add(this.gizmo.getHelper());this.gizmo.setTranslationSnap(.25);this.snap=true;this.gizmo.addEventListener('dragging-changed',e=>{this.controls.enabled=!e.value;this.wasDragging=e.value;});this.gizmo.addEventListener('mouseDown',()=>this.events.transformStart?.());this.gizmo.addEventListener('objectChange',()=>{if(this.updating||!this.selection)return;this.events.transform?.(this.selection,this.gizmo.object);this.outline.visible=false;});this.gizmo.addEventListener('mouseUp',()=>{
    this.ignoreClick=performance.now()+180;
    // TransformControls clears its dragging flag after emitting mouseUp.
@@ -74,7 +75,7 @@ export class ShipWorld{
  drawConnections(graph,enabled){if(this.connectionGroup){disposeGroup(this.connectionGroup);this.connectionGroup=null;}if(!enabled||this.trial)return;this.connectionGroup=new T.Group();this.boat.add(this.connectionGroup);const positions=[],colors=[];for(const e of graph.edges){const child=this.design.parts.find(p=>p.id===e.b),parent=this.design.parts.find(p=>p.id===e.a);const a=e.a===HULL?e.point:parent.position,b=child.position;positions.push(...a,...b);const color=new T.Color(graph.root.includes(child.id)?'#92d6a6':'#e9a174');colors.push(color.r,color.g,color.b,color.r,color.g,color.b);}const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));const lines=new T.LineSegments(geo,new T.LineBasicMaterial({vertexColors:true,depthTest:false,transparent:true,opacity:.8}));lines.renderOrder=50;this.connectionGroup.add(lines);for(const id of graph.loose){const p=this.design.parts.find(p=>p.id===id);mesh(new T.SphereGeometry(.13,8,6),new T.MeshBasicMaterial({color:'#ec9d72',depthTest:false}),this.connectionGroup,p.position);}}
  makeSky(){
   this.sky=new T.Mesh(new T.SphereGeometry(1400,40,24),new T.ShaderMaterial({
-   side:T.BackSide,depthWrite:false,uniforms:{detail:this.water.shared.detail,atmosphere:this.water.shared.atmosphere,trialGrade:this.water.shared.trialGrade,time:this.water.shared.time,lightDirection:this.water.shared.lightDirection,skyPanorama:this.water.shared.skyPanorama,skyPanoramaBlend:this.water.shared.skyPanoramaBlend},
+   side:T.BackSide,depthWrite:false,uniforms:{detail:this.water.shared.detail,atmosphere:this.water.shared.atmosphere,trialGrade:this.water.shared.trialGrade,nightScene:this.water.shared.nightScene,time:this.water.shared.time,lightDirection:this.water.shared.lightDirection,skyPanorama:this.water.shared.skyPanorama,skyPanoramaBlend:this.water.shared.skyPanoramaBlend},
    vertexShader:'varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
    fragmentShader:`varying vec3 p;uniform float detail;uniform float time;uniform vec3 lightDirection;
 ${skyDetail}
@@ -86,6 +87,7 @@ if(trialGrade>.5){
   float clouds=skyPanoramaBlend>.5||(detail<.5&&atmosphere<.5)?0.:cloudCover(ray,time);
   c=mix(base,min(c,vec3(1.25)),clouds*.44)+trialSun(ray,lightDirection);
 }
+if(nightScene>.5)c=nightSkyVisible(ray,lightDirection);
 gl_FragColor=vec4(c,1.);
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
@@ -153,6 +155,7 @@ gl_FragColor=vec4(c,1.);
    return true;
   });
   const point=hit?.point.clone()||this.ray.ray.intersectPlane(plane,new T.Vector3());
+  this.placementSupport=this.placeType==='lantern'&&hit?(hit.object.userData.partId||HULL):null;
   this.ghost.visible=!!point;
   if(!point)return;
   this.boat.worldToLocal(point);
@@ -163,16 +166,16 @@ gl_FragColor=vec4(c,1.);
   this.ghost.position.copy(point);
   for(let i=0;i<3;i++){
    const value=point.getComponent(i);
-   this.ghost.position.setComponent(i,clamp(this.snap?Math.round(value*4)/4:value,-80,80));
+   this.ghost.position.setComponent(i,clamp(this.snap&&!this.placementSupport?Math.round(value*4)/4:value,-80,80));
   }
  }
  commitPlacement(repeat=false){
-  if(this.placeType&&this.ghost.visible)this.events.place?.(this.placeType,this.ghost.position.toArray(),repeat);
+  if(this.placeType&&this.ghost.visible)this.events.place?.(this.placeType,this.ghost.position.toArray(),repeat,this.placementSupport);
  }
  cancelPlace(){
   if(this.ghost)disposeGroup(this.ghost,this.shared);
   const placing=!!this.placeType;
-  this.ghost=null;this.placeType=null;this.touchPlacement=false;this.renderer.domElement.style.cursor='';
+  this.ghost=null;this.placeType=null;this.placementSupport=null;this.touchPlacement=false;this.renderer.domElement.style.cursor='';
   if(placing)this.events.placeCancel?.();
  }
  cameraView(view){
@@ -317,6 +320,7 @@ gl_FragColor=vec4(c,1.);
   this.cgMarker.visible=this.showCG;
   this.cgMarker.position.set(...(this.trial?.cg||this.stats?.cg||[0,1,0]));
   this.controls.update();
+  updateBoatLights(this);
   this.sky.position.copy(this.camera.position);
   if(this.outline.visible&&this.selection?.kind==='part')this.outline.setFromObject(this.partNodes.get(this.selection.id));
   this.terrain.update(this.trial?new T.Vector3(...this.trial.position):new T.Vector3(),this.graphics);

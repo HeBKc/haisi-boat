@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {defaultPreferences,effectiveGraphics,nextRenderTime,normalizePreferences} from '../game/preferences.js';
+import {applyGraphicsPreset,defaultPreferences,effectiveGraphics,nextRenderTime,normalizePreferences} from '../game/preferences.js';
+import {probeTemporalGraphics} from '../game/graphics-capabilities.js';
 
 test('render deadlines hold their cadence with display jitter',()=>{
   for(const [refresh,cap] of [[60,60],[60,30],[90,60],[144,60]]){
@@ -28,9 +29,36 @@ test('saved presets keep expensive surface effects off on the low-quality render
   assert.equal(desktop.ambientOcclusion,'high');
   assert.equal(desktop.materialDetail,'relief');
   const mobile=effectiveGraphics(normalizePreferences({graphics:'ultra'}),true);
-  assert.equal(mobile.ambientOcclusion,'standard');
-  assert.equal(mobile.materialDetail,'hd');
+  assert.equal(mobile.ambientOcclusion,'high');
+  assert.equal(mobile.materialDetail,'relief');
+  assert.equal(mobile.globalIllumination,'cinematic');
+  assert.equal(mobile.optics,true);
   const manual=effectiveGraphics(normalizePreferences({graphics:'low',ambientOcclusion:'standard',materialDetail:'relief'}),true);
   assert.equal(manual.ambientOcclusion,'standard');
   assert.equal(manual.materialDetail,'relief');
+});
+
+test('mobile presets replace manual graphics overrides and preserve sailing settings',()=>{
+  const previous=normalizePreferences({graphics:'low',scale:.75,waterEffects:'low',giStrength:2,
+    globalIllumination:'off',timeOfDay:'night-sea',nightInterface:true,boatLights:false,physicsHz:120});
+  const next=applyGraphicsPreset(previous,'ultra'),graphics=effectiveGraphics(next,true);
+  assert.equal(graphics.scale,1.65);
+  assert.equal(graphics.water.segments,320);
+  assert.equal(graphics.giStrength,1);
+  assert.equal(graphics.globalIllumination,'cinematic');
+  assert.equal(next.timeOfDay,'night-sea');
+  assert.equal(next.nightInterface,true);
+  assert.equal(next.boatLights,false);
+  assert.equal(next.physicsHz,120);
+  assert.equal(normalizePreferences({diffuseBounce:true}).globalIllumination,'standard');
+});
+
+test('FSR choices depend on both device feature and per-stage storage textures',async()=>{
+  for(const [storage,filterable,expected] of [[4,true,[false,false]],[5,true,[true,false]],
+    [6,true,[true,true]],[8,false,[false,false]]]){
+    const adapter={features:new Set(filterable?['float32-filterable']:[]),limits:{maxStorageTexturesPerShaderStage:storage}};
+    assert.deepEqual(await probeTemporalGraphics({requestAdapter:async()=>adapter}),
+      {pmndrs:true,fsr2:expected[0],fsr3:expected[1]});
+  }
+  assert.deepEqual(await probeTemporalGraphics(null),{pmndrs:false,fsr2:false,fsr3:false});
 });

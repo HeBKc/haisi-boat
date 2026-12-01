@@ -20,7 +20,7 @@ import {makeJoineryBoat,enableJoinery} from './starters.js';
 import {installMobileUI} from './mobile-ui.js';
 import {installWorkbenchControls} from './workbench-controls.js';
 import {cleanGroups} from './assemblies.js';
-import {bondState,worldAnchor} from './bonds.js';
+import {addBond,bondState,worldAnchor} from './bonds.js';
 import {timberScale} from './timber-geometry.js';
 import {makeTimberSailer,makeCurvedBoat} from './timber-design.js';
 import {installConstruction} from './construction-ui.js';
@@ -127,7 +127,7 @@ function statsUpdate(){displayStats(designStats(design));}
 function displayStats(prepared){statsBlueprint=JSON.stringify(design);stats=prepared;if(world){world.stats=stats;world.cgMarker.position.set(...stats.cg);}$('#stat-mass').textContent=f(stats.mass/1000)+' t';$('#stat-draft').textContent=f(stats.draft,2)+' m';$('#stat-gm').textContent=f(stats.gm,2)+' m';$('#stat-gm').style.color=stats.gm<.15?'#e7a070':'';$('#stat-sail').textContent=f(stats.sailArea)+' m²';$('#part-count').textContent=design.parts.length;constructionUI?.update();}
 function refreshed(){world?.setDesign(design);world?.select(selection);statsUpdate();tree();inspect();$('#design-name').value=design.name;commit();}
 function select(ref){selection=ref||{kind:'hull'};world?.cancelPlace();$('#placement-hint').hidden=true;world?.select(selection);inspect();tree();}
-function icon(type){const shapes={mast:'<path d="M28 6v39m-2-35h5l2 35h-9Z"/><path d="M27 10 8 43m23-33 18 33M6 45h47"/>',sail:'<path d="M14 6v40m1-37 24 4 8 30-32-2Z"/><path d="m15 17 26 3m-26 6 28 3m-28 6 30 2"/>',rudder:'<path d="M30 4v45M20 14h18v30H20Z"/><path d="M20 22h18m-18 13h18"/>',wall:'<path d="m9 11 36 0v30Q25 50 9 41Z"/><path d="M14 12v31m9-31v33m9-33v32m9-32v30"/>',beam:'<path d="m5 29 38-14 10 5-38 16Zm0 0v8l10 6v-7m0 7 38-15v-8"/>',panel:'<path d="m5 23 34-12 17 18-35 13Z"/><path d="m14 20 17 18m-6-22 16 18m-24 8v4l37-14v-3"/>',cabin:'<path d="m9 26 6-14h28l9 13ZM15 26v19h30V26Z"/><path d="M21 30h6v7h-6Zm15 1h6v8h-6Zm-6 3v11"/>',crate:'<path d="m10 15 29-5 13 13v23l-29 6-13-13Zm0 0 13 14 29-6M23 29v23"/><path d="m27 29 20 15m-19 4 19-22"/>',barrel:'<path d="M18 9q10-7 20 0l3 33q-13 10-26 0Zm0 0q10 7 20 0M16 19q13 8 23 0M16 36q13 7 25 0"/>',ballast:'<path d="m8 30 8-16 26-5 12 26-15 11-24-1Z"/><path d="m16 14 15 16 11-21M31 30l8 16M8 30l23 0 23 5"/>',pump:'<path d="M23 16h14v29H23Zm-6 29h26M30 16V7h17v10m-17 9h15"/>',engine:'<path d="m17 18 24-3v25l-24-3ZM10 28h38"/><ellipse cx="11" cy="28" rx="4" ry="18"/><path d="M22 38v7h20"/>'};return `<svg viewBox="0 0 62 56" aria-hidden="true">${shapes[type]||shapes.beam}</svg>`;}
+function icon(type){const shapes={mast:'<path d="M28 6v39m-2-35h5l2 35h-9Z"/><path d="M27 10 8 43m23-33 18 33M6 45h47"/>',sail:'<path d="M14 6v40m1-37 24 4 8 30-32-2Z"/><path d="m15 17 26 3m-26 6 28 3m-28 6 30 2"/>',rudder:'<path d="M30 4v45M20 14h18v30H20Z"/><path d="M20 22h18m-18 13h18"/>',wall:'<path d="m9 11 36 0v30Q25 50 9 41Z"/><path d="M14 12v31m9-31v33m9-33v32m9-32v30"/>',beam:'<path d="m5 29 38-14 10 5-38 16Zm0 0v8l10 6v-7m0 7 38-15v-8"/>',panel:'<path d="m5 23 34-12 17 18-35 13Z"/><path d="m14 20 17 18m-6-22 16 18m-24 8v4l37-14v-3"/>',cabin:'<path d="m9 26 6-14h28l9 13ZM15 26v19h30V26Z"/><path d="M21 30h6v7h-6Zm15 1h6v8h-6Zm-6 3v11"/>',crate:'<path d="m10 15 29-5 13 13v23l-29 6-13-13Zm0 0 13 14 29-6M23 29v23"/><path d="m27 29 20 15m-19 4 19-22"/>',barrel:'<path d="M18 9q10-7 20 0l3 33q-13 10-26 0Zm0 0q10 7 20 0M16 19q13 8 23 0M16 36q13 7 25 0"/>',ballast:'<path d="m8 30 8-16 26-5 12 26-15 11-24-1Z"/><path d="m16 14 15 16 11-21M31 30l8 16M8 30l23 0 23 5"/>',lantern:'<path d="M23 11h16l4 8-4 23H23l-4-23 4-8Zm2 7h12M26 41l-2-18m12 18 2-18M27 11V6h8v5"/>',pump:'<path d="M23 16h14v29H23Zm-6 29h26M30 16V7h17v10m-17 9h15"/>',engine:'<path d="m17 18 24-3v25l-24-3ZM10 28h38"/><ellipse cx="11" cy="28" rx="4" ry="18"/><path d="M22 38v7h20"/>'};return `<svg viewBox="0 0 62 56" aria-hidden="true">${shapes[type]||shapes.beam}</svg>`;}
 function palette(){const cats=['structure','rig','payload','utility'];$('#categories').innerHTML=cats.map(c=>`<button data-category="${c}" class="${category===c?'active':''}">${{structure:'结构',rig:'桅帆',payload:'载荷',utility:'设备'}[c]}</button>`).join('');$('#part-palette').innerHTML=CATALOG.filter(p=>p.category===category&&!p.hidden).map(p=>`<button class="part-card" data-place="${p.type}" title="${p.description}">${icon(p.icon)}<span>${p.name}</span><small>+</small></button>`).join('');$$('[data-category]').forEach(b=>b.onclick=()=>{category=b.dataset.category;palette();});$$('[data-place]').forEach(b=>b.onclick=()=>startPlace(b.dataset.place));}
 function tree(){
  const tree=$('#part-tree'),scroll=tree.scrollTop,focused=tree.contains(document.activeElement)?document.activeElement.dataset.entity:null;
@@ -146,7 +146,8 @@ function statsHTML(){return `<div class="summary-grid"><div><small>总质量</sm
 function inspect(){workbenchControls?.syncSelection();if(trial){trialInspector();return;}const panel=$('#inspector-content');
  if(selection?.kind==='part'){
   const p=design.parts.find(p=>p.id===selection.id);if(!p){selection={kind:'hull'};inspect();return;}const t=CATALOG.find(t=>t.type===p.type),dims=partDimensions(p,design.hull);
-  panel.innerHTML=`<p class="entity-eyebrow">${categoryNames[t.category]} / COMPONENT</p><h2 class="entity-title">${esc(p.name)}</h2><p class="entity-description">${t.description}</p><label class="field">部件名称<input id="part-name" maxlength="30" value="${esc(p.name)}" style="width:115px"></label><div class="inspect-section"><h3>位置 <small>m / 船体坐标</small></h3>${axes('position',p.position)}<h3 style="margin-top:17px">旋转 <small>°</small></h3>${axes('rotation',p.rotation.map(v=>v*180/Math.PI))}<h3 style="margin-top:17px">缩放 <small>三轴独立</small></h3>${axes('scale',p.scale)}</div><div class="inspect-section"><h3>材料与质量 <small>实时参与计算</small></h3>${num('part-density','等效密度 kg/m³',p.density,0,12000,10)}<label class="field">表面颜色<input type="color" id="part-color" value="${p.color}"></label><div class="field"><span>尺寸 m</span><span id="part-dims">${dims.map(v=>f(v,2)).join(' × ')}</span></div><div class="field"><span>部件质量</span><output id="part-mass">${f(partMass(p,design.hull)/1000,2)} t</output></div></div><div class="inspector-actions"><button id="duplicate">复制 Ctrl+D</button><button id="mirror-part">镜像副本</button><button class="danger" id="delete-part">删除 Del</button></div><p class="inspector-note">G 移动 / R 旋转 / S 缩放。直接拖动场景中的彩色坐标轴；关闭吸附可连续调整。</p>`;
+  panel.innerHTML=`<p class="entity-eyebrow">${categoryNames[t.category]} / COMPONENT</p><h2 class="entity-title">${esc(p.name)}</h2><p class="entity-description">${t.description}</p>${p.type==='lantern'?'<label class="field checkbox"><input id="part-lamp" type="checkbox" '+(p.lightOn!==false?'checked':'')+'>点亮此船灯</label>':''}<label class="field">部件名称<input id="part-name" maxlength="30" value="${esc(p.name)}" style="width:115px"></label><div class="inspect-section"><h3>位置 <small>m / 船体坐标</small></h3>${axes('position',p.position)}<h3 style="margin-top:17px">旋转 <small>°</small></h3>${axes('rotation',p.rotation.map(v=>v*180/Math.PI))}<h3 style="margin-top:17px">缩放 <small>三轴独立</small></h3>${axes('scale',p.scale)}</div><div class="inspect-section"><h3>材料与质量 <small>实时参与计算</small></h3>${num('part-density','等效密度 kg/m³',p.density,0,12000,10)}<label class="field">表面颜色<input type="color" id="part-color" value="${p.color}"></label><div class="field"><span>尺寸 m</span><span id="part-dims">${dims.map(v=>f(v,2)).join(' × ')}</span></div><div class="field"><span>部件质量</span><output id="part-mass">${f(partMass(p,design.hull)/1000,2)} t</output></div></div><div class="inspector-actions"><button id="duplicate">复制 Ctrl+D</button><button id="mirror-part">镜像副本</button><button class="danger" id="delete-part">删除 Del</button></div><p class="inspector-note">G 移动 / R 旋转 / S 缩放。直接拖动场景中的彩色坐标轴；关闭吸附可连续调整。</p>`;
+  const lamp=$('#part-lamp');if(lamp)lamp.onchange=()=>{p.lightOn=lamp.checked;commit();};
   $$('[data-axis]').forEach(input=>{input.oninput=()=>{let v=Number(input.value);if(!Number.isFinite(v))return;const prop=input.dataset.axis,i=Number(input.dataset.i);if(prop==='scale')v=timberScale(p,i,v);else if(prop==='position')v=clamp(v,-80,80);else v=v*Math.PI/180;p[prop][i]=v;world.setDesign(design);statsUpdate();$('#part-mass').textContent=f(partMass(p,design.hull)/1000,2)+' t';$('#part-dims').textContent=partDimensions(p,design.hull).map(v=>f(v,2)).join(' × ');dirty();};input.onchange=()=>{commit();};});
   $('#part-name').onchange=e=>{p.name=e.target.value||t.name;commit();tree();};$('#part-density').oninput=e=>{p.density=clamp(Number(e.target.value)||0,0,12000);statsUpdate();$('#part-mass').textContent=f(partMass(p,design.hull)/1000,2)+' t';dirty();};$('#part-density').onchange=commit;$('#part-color').oninput=e=>{p.color=e.target.value;world.setDesign(design);dirty();};$('#part-color').onchange=commit;$('#duplicate').onclick=()=>duplicate(false);$('#mirror-part').onclick=()=>duplicate(true);$('#delete-part').onclick=deleteSelected;return;
  }
@@ -194,13 +195,20 @@ function cancelPlace(){
  if(editing)world.select(selection);
  workbenchControls?.syncSelection();
 }
-function placed(type,pos,shift){
+function placed(type,pos,shift,support){
  const mirrored=mirror&&Math.abs(pos[2])>.1;
  if(design.parts.length+(mirrored?2:1)>300){notice('已达到 300 个部件上限。');cancelPlace();return;}
  const repeating=workbenchControls.repeatPlacement();
  const p=makePart(type,pos.map(v=>clamp(v,-80,80)));
  if(type==='sail')p.rig=defaultSail();
  design.parts.push(p);
+ let mounted=false;
+ if(type==='lantern'&&support){
+  if(!design.bondMode){p.attachTo=support;mounted=true;}
+  else if((design.bonds?.length??0)<2000){
+   try{addBond(design,support,p.id,{pointA:p.position,pointB:p.position,area:.018});mounted=true;}catch{}
+  }
+ }
  if(mirrored){
   const other=copy(p);
   other.id=uid();other.position[2]*=-1;other.rotation[0]*=-1;other.rotation[1]*=-1;
@@ -209,7 +217,7 @@ function placed(type,pos,shift){
  }
  selection={kind:'part',id:p.id};refreshed();
  if((shift||repeating)&&design.parts.length<300)startPlace(type,repeating);
- notice('已放置 '+p.name+'。');
+ notice('已放置 '+p.name+'。'+(type==='lantern'&&design.bondMode?(mounted?'已固定到所选部件。':'可用接合工具将船灯固定在船上。'):''));
 }
 function duplicate(reflect){const p=design.parts.find(p=>p.id===selection?.id);if(!p||trial)return;if(design.parts.length>=300){notice('已达到 300 个部件上限。');return;}const q=copy(p);q.id=uid();q.name=(p.name+' 副本').slice(0,80);if(reflect){q.position[2]*=-1;q.rotation[0]*=-1;q.rotation[1]*=-1;if(q.rig)q.rig.face=-(q.rig.face??1);if(q.wood){if(q.wood.loft)for(const ring of q.wood.loft)for(const point of ring)point[2]*=-1;q.wood.bend[1]*=-1;if(q.wood.rake)q.wood.rake[1]*=-1;if(q.wood.milling)for(const c of q.wood.milling){c.center[2]*=-1;if(c.params)c.params.offsetZ*=-1;if(c.rotation){c.rotation[0]*=-1;c.rotation[1]*=-1;}}if(q.wood.cut){q.wood.cut[1]*=-1;q.wood.cut[3]*=-1;}}if(q.seal)for(const solid of q.seal.solids){for(const v of solid.vertices)v[2]*=-1;for(const f of solid.faces)f.reverse();}}else q.position[0]+=.75;design.parts.push(q);selection={kind:'part',id:q.id};refreshed();}
 function deleteSelected(){if(trial||selection?.kind!=='part')return;design.parts=design.parts.filter(p=>p.id!==selection.id);for(const p of design.parts)if(p.attachTo===selection.id)p.attachTo='auto';cleanGroups(design);selection={kind:'hull'};refreshed();notice('部件已移除，可按 Ctrl+Z 撤销。');}
@@ -369,12 +377,21 @@ function launchPreparedTrial(){
   }
  },0));
 }
+function updateNightButtons(){
+ const night=$('#trial-night'),lights=$('#trial-lights');
+ night.hidden=Boolean(comparison);
+ night.setAttribute('aria-pressed',String(Boolean(world.night)));
+ night.textContent=world.night?'☀ 切回白天':'☾ 夜间行船';
+ lights.hidden=!design.parts.some(part=>part.type==='lantern');
+ lights.setAttribute('aria-pressed',String(settings.boatLights));
+ lights.textContent=settings.boatLights?'关闭船灯':'点亮船灯';
+}
 function beginTrial(next){
  cancelPlace();trial=next;
  world.temporalComparison=Boolean(comparison);
  trialStep=comparison?conditions.step:1/settings.physicsHz;
  trialBudget=comparison?24:settings.maxSteps;
- speed=comparison?1:settings.speed;document.body.classList.add('sea-mode');accumulator=0;world.setTrial(trial);world.showCG=false;$('#cg-toggle').classList.remove('active');$('#build-palette').hidden=true;$('#sail-controls').hidden=false;$('#editor-tools').hidden=true;$('#sea-hud').hidden=false;$('#trial-actions').hidden=false;$('#launch').hidden=true;$('#mode-build').classList.remove('active');$('#mode-sail').classList.add('active');$('#location-title').textContent='刺桐港外 · 自由海试';$('#location-subtitle').textContent='风帆 · 波浪 · 舵力 · 浮力 · 进水';$('#side-status').textContent='海试进行中';$('#design-name').disabled=true;renderTrialControls();trialInspector();paintTrial();if(!comparison)notice(document.body.classList.contains('mobile-layout')?'已下水。左下操舵面板可调整帆力和舵角；点击标题可收起。':'已下水。W/S 调整帆力与油门，A/D 操舵；点击“制造破损”后点选船壳。');}
+ speed=comparison?1:settings.speed;document.body.classList.add('sea-mode');accumulator=0;world.setTrial(trial);updateNightButtons();world.showCG=false;$('#cg-toggle').classList.remove('active');$('#build-palette').hidden=true;$('#sail-controls').hidden=false;$('#editor-tools').hidden=true;$('#sea-hud').hidden=false;$('#trial-actions').hidden=false;$('#launch').hidden=true;$('#mode-build').classList.remove('active');$('#mode-sail').classList.add('active');$('#location-title').textContent='刺桐港外 · 自由海试';$('#location-subtitle').textContent='风帆 · 波浪 · 舵力 · 浮力 · 进水';$('#side-status').textContent='海试进行中';$('#design-name').disabled=true;renderTrialControls();trialInspector();paintTrial();if(!comparison)notice(document.body.classList.contains('mobile-layout')?'已下水。左下操舵面板可调整帆力和舵角；点击标题可收起。':'已下水。W/S 调整帆力与油门，A/D 操舵；点击“制造破损”后点选船壳。');}
 function endTrial(showReport=true){if(!trial)return;const s=trial,report={time:new Date().toISOString(),name:design.name,duration:s.time,peakHeel:s.peakHeel,environment:copy(s.environment),waterDepth:s.seaDepth,metrics:copy(s.metrics),sheets:Object.fromEntries([...s.rigs].map(([id,rig])=>[id,rig.sheet])),design:copy(design)};if(!comparison){reports.push(report);reports=reports.slice(-30);}comparison=null;trial=null;document.body.classList.remove('sea-mode');world.setTrial(null);$('#build-palette').hidden=false;$('#sail-controls').hidden=true;$('#editor-tools').hidden=false;$('#sea-hud').hidden=true;$('#trial-actions').hidden=true;$('#launch').hidden=false;$('#mode-build').classList.add('active');$('#mode-sail').classList.remove('active');$('#location-title').textContent=buildLocation;$('#location-subtitle').textContent='自由建造 / 无固定拼装顺序';$('#side-status').textContent='可编辑 · 本地计算';$('#design-name').disabled=false;world.damageTool=false;$('#placement-hint').hidden=true;$('#damage-tool').classList.remove('active');selection={kind:'hull'};world.select(selection);statsUpdate();inspect();persist();if(showReport)modal(`<p class="entity-eyebrow">SEA TRIAL REPORT</p><h2>把这一次发现，带回船坞。</h2><p>${esc(design.name)} · 实际计算时间 ${f(s.time,0)} s</p><table class="modal-table"><tr><th>航行距离</th><td>${f(s.metrics.distance)} m</td><th>最终航速</th><td>${f(s.metrics.speed)} kn</td></tr><tr><th>最大横倾</th><td>${f(s.peakHeel)}°</td><th>最终进水</th><td>${f(s.metrics.water,2)} m³</td></tr></table><p>${s.peakHeel>25?'船体发生明显倾斜。检查重心与帆面侧向作用，增加船宽或低位压载，再做一次对照。':s.metrics.water>1?'进水已影响浮态。尝试新增完整舱壁或舱底泵，比较同样破损后的进水范围。':'现在可以改变一个设计因素：船型、帆面、压载或货物位置，然后再次试航。'}</p><button class="primary-small" id="report-export">导出本次完整海试数据 ↓</button>`);if(showReport)$('#report-export').onclick=()=>download('haisi-trial.json',JSON.stringify({...report,track:s.track,holes:s.holes},null,2));}
 function renderTrialControls(){$('#sail-controls').innerHTML=`<h2>航行控制</h2><label class="field">帆力 / 油门 <output id="throttle-value">${f(trial.throttle*100,0)}%</output></label><input aria-label="帆力和油门" id="throttle" type="range" min="0" max="1" value="${trial.throttle}" step=".01" style="width:100%"><label class="field">舵角 <output id="rudder-value">0°</output></label><input aria-label="舵角" id="rudder" type="range" min="-1" max="1" value="0" step=".01" style="width:100%"><p class="trial-controls-hint">W / S 帆力与油门<br>A / D 左右操舵 · X 回正<br>空格 暂停 · 拖动环绕观察</p><div class="trial-environment"><h3 class="side-title">海况与试验条件</h3><label class="field">风速 m/s <output id="wind-value">${env.wind}</output></label><input id="wind" aria-label="风速" type="range" min="0" max="60" step=".5" value="${env.wind}" style="width:100%"><label class="field">风向 ° <output id="wind-angle-value">${env.windAngle}</output></label><input id="wind-angle" aria-label="风向" type="range" min="0" max="360" step="5" value="${env.windAngle}" style="width:100%"><p class="inspector-note">本次水深 ${trial.seaDepth} m · 下次启航可更换水域</p><label class="field">手动浪幅 m <output id="wave-value">${env.wave}</output></label><input id="wave" aria-label="浪幅" type="range" min="0" max="1.8" step=".05" value="${env.wave}" style="width:100%"><p id="wave-note" class="inspector-note" aria-live="polite"></p><label class="field">计算倍率<select id="trial-speed" aria-label="计算倍率"><option value="0.5">0.5×</option><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option></select></label><label class="field">破口面积 m²<input id="hole-area" aria-label="破口面积" type="number" min=".01" max="2" step=".01" value=".08" style="width:65px"></label></div><div class="mission"><h3>第一段远航</h3><p id="mission-description">驶离船坞 200 m，并让船体保持漂浮。远处的黄色浮标指向试航水域。</p><div class="progress"><span id="mission-progress" style="width:0%"></span></div></div>`;
  $('#throttle').oninput=e=>{trial.throttle=Number(e.target.value);$('#throttle-value').textContent=f(trial.throttle*100,0)+'%';};$('#rudder').oninput=e=>{trial.rudder=Number(e.target.value);$('#rudder-value').textContent=f(trial.rudder*31.5,0)+'°';};for(const [id,key,out] of [['wind','wind','wind-value'],['wind-angle','windAngle','wind-angle-value'],['wave','wave','wave-value']])$('#'+id).oninput=e=>{env[key]=Number(e.target.value);trial.environment[key]=env[key];updateWaveSettings();if(key!=='wave')$('#'+out).textContent=env[key];};$('#trial-speed').value=speed;$('#trial-speed').onchange=e=>speed=Number(e.target.value);installTrimControls($('#sail-controls'),trial);paintWaveControl($('#wave'),$('#wave-value'),$('#wave-note'),trial.environment);
@@ -538,14 +555,24 @@ workbenchControls=installWorkbenchControls({world,design:()=>design,selectedPart
 organizeViewTools();
 updateWaveSettings();
 let resumeFromMenu;
-const menu=installGameMenu({lesson:lessonId,inTrial:()=>!!trial,settings:()=>settings,upscaleSupported:()=>world.upscaler.supported,temporalStatus(){
+function applyPreferences(next){
+ settings=next;storePreferences(next);world.setQuality(next);updateWaveSettings();
+ document.body.classList.toggle('night-interface',next.nightInterface);
+ updateNightButtons();
+}
+document.body.classList.toggle('night-interface',settings.nightInterface);
+$('#trial-night').onclick=()=>applyPreferences({...settings,timeOfDay:world.night?'day':'night-sea'});
+$('#trial-lights').onclick=()=>applyPreferences({...settings,boatLights:!settings.boatLights});
+const menu=installGameMenu({lesson:lessonId,inTrial:()=>!!trial,settings:()=>settings,upscaleSupported:()=>world.upscaler.supported,
+ temporalFailed:engine=>world.unavailableTemporalEngines?.has(engine),
+ usesTemporalGraphics:()=>world.temporalTrial?.canvas.hidden===false,temporalStatus(){
  const unavailable=world.unavailableTemporalEngines;
  if(!settings.temporalTrial||!unavailable)return '';
  if(unavailable.has('pmndrs')&&(settings.temporalEngine==='pmndrs'||unavailable.has(settings.temporalEngine)))return '此浏览器未能启动 WebGPU 时域超分，本次使用 WebGL 画面。';
  if(unavailable.has(settings.temporalEngine))return '所选算法在此设备上不可用，自由海试将尝试兼容算法。';
  return '';
 },apply(next){
- settings=next;storePreferences(next);world.setQuality(next);updateWaveSettings();
+ applyPreferences(next);
 },beforeOpen(){
  keys.clear();
  document.dispatchEvent(new Event('haisi-close-panels'));
