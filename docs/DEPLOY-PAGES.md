@@ -1,5 +1,13 @@
 # Cloudflare Pages 拖拽部署
 
+## GitHub 自动部署到 Workers
+
+将 GitHub 仓库连接到名为 `haisi-boat` 的 Workers 项目，生产分支选 `main`，根目录使用仓库根目录，部署命令使用默认的 `npx wrangler deploy`。仓库中的 `wrangler.jsonc` 会自动运行静态构建和上传。控制台的额外 Build command 可以留空。若曾在控制台设置带 `--assets` 的 Deploy command，请恢复默认命令，以使用仓库的资源目录配置。 [Workers Builds 配置](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/)
+
+Workers 和 Pages 共用同一个静态构建脚本。Workers 每次部署会重新生成 `.haisi-workers-assets/`，仓库根目录的 ZIP 不在上传范围内。可在仓库根目录运行 `npx wrangler deploy --dry-run` 核验构建和资源目录。
+
+## Pages 手动上传
+
 把完整的 `deploy/` 文件夹拖进 Cloudflare 的 **Workers & Pages → Create application → Drag and drop your files**。已有的 Direct Upload 项目可在 **Create a new deployment** 中上传。同样可以上传 `deploy.zip`，其解压根目录直接包含 `index.html`。 [Cloudflare Direct Upload](https://developers.cloudflare.com/pages/get-started/direct-upload/)
 
 部署文件夹的根目录包括学习中心、自由船坞、刺桐港、货物馆、看图寻港和旧版科普入口。`game/`、`vendor/`、`examples/`、`src/` 和 `research/` 保留站点运行所需的资源。WebAssembly 和第三方许可随站点上传。研究目录只包含公开页面及其运行数据。
