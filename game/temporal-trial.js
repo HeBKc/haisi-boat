@@ -354,7 +354,9 @@ export class TemporalTrial{
   render(ratio,now){
     if(this.failed)throw this.failed;
     if(this.framePending){
-      if(now-this.frameStarted>frameTimeout)throw Error('WebGPU frame timed out');
+      // While the canvas is hidden, WebGL is already drawing. Allow shader
+      // compilation to finish on slower GPUs without retiring the renderer.
+      if(!this.canvas.hidden&&now-this.frameStarted>frameTimeout)throw Error('WebGPU frame timed out');
       return !this.canvas.hidden;
     }
     this.resize(ratio);
