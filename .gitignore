@@ -1,3 +1,4 @@
 /deploy/
+/.haisi-workers-assets/
 /.haisi-pages-*/
 /.wrangler/
