@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {renderStartupMessage} from './webgl-startup.js';
 import {ShipWorld} from './world.js';
 import {makeDesign,makePart,designStats,section} from './design.js';
 import {loadPreferences,storePreferences} from './preferences.js';
@@ -267,7 +268,7 @@ try{
  applyNavigationGraphics();
  $('#nav-loading').remove();restart();
 }catch(error){
- console.error(error);$('#nav-loading').textContent='海景加载失败，请通过 Launch.cmd 打开并启用 WebGL。';
+ console.error(error);$('#nav-loading').textContent=renderStartupMessage('航海场景',error);
 }
 const port=new T.Group();
 if(world){

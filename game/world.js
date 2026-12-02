@@ -1,6 +1,7 @@
 import {TerrainScene} from './terrain-scene.js';
 import {buildDock} from './dock-scene.js';
 import * as T from 'three';
+import {createWebGLRenderer} from './webgl-startup.js';
 import {updateBoatLights} from './boat-lights.js';
 import {OrbitControls} from '../vendor/OrbitControls.js';
 import {TransformControls} from '../vendor/TransformControls.js';
@@ -17,7 +18,7 @@ import {skyDetail} from './ocean-style.js';
 import {SunShafts,fitSunShadow} from './sunlight.js';
 import {SpatialUpscaler} from './spatial-upscaler.js';
 export class ShipWorld{
- constructor(host,events,{buildSite}={}){this.host=host;this.events=events;this.touchMode=matchMedia('(pointer: coarse)').matches;this.m=materials();this.shared=Object.values(this.m);this.scene=new T.Scene();this.scene.background=new T.Color('#819698');this.scene.fog=new T.FogExp2('#8ba09e',.00010);this.openWaterFog=this.scene.fog;this.renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'});this.renderer.setPixelRatio(Math.min(devicePixelRatio,this.touchMode?1.25:1.7));this.renderer.setSize(host.clientWidth,host.clientHeight);this.renderer.shadowMap.enabled=true;this.renderer.shadowMap.type=T.PCFShadowMap;this.renderer.toneMapping=T.ACESFilmicToneMapping;this.renderer.toneMappingExposure=1.0;host.appendChild(this.renderer.domElement);
+ constructor(host,events,{buildSite}={}){this.host=host;this.events=events;this.touchMode=matchMedia('(pointer: coarse)').matches;this.m=materials();this.shared=Object.values(this.m);this.scene=new T.Scene();this.scene.background=new T.Color('#819698');this.scene.fog=new T.FogExp2('#8ba09e',.00010);this.openWaterFog=this.scene.fog;this.renderer=createWebGLRenderer();this.renderer.setPixelRatio(Math.min(devicePixelRatio,this.touchMode?1.25:1.7));this.renderer.setSize(host.clientWidth,host.clientHeight);this.renderer.shadowMap.enabled=true;this.renderer.shadowMap.type=T.PCFShadowMap;this.renderer.toneMapping=T.ACESFilmicToneMapping;this.renderer.toneMappingExposure=1.0;host.appendChild(this.renderer.domElement);
   this.camera=new T.PerspectiveCamera(42,host.clientWidth/host.clientHeight,.15,70000);this.camera.position.set(31,19,35);this.controls=new OrbitControls(this.camera,this.renderer.domElement);this.controls.enableDamping=true;this.controls.touches={ONE:T.TOUCH.ROTATE,TWO:T.TOUCH.DOLLY_PAN};this.controls.minDistance=3;this.controls.maxDistance=200;this.controls.maxPolarAngle=Math.PI*.495;this.controls.target.set(0,6,0);this.controls.mouseButtons={LEFT:T.MOUSE.ROTATE,MIDDLE:T.MOUSE.PAN,RIGHT:T.MOUSE.PAN};this.controls.update();
   this.ambient=new T.HemisphereLight('#dcdfd3','#233c3c',2);this.scene.add(this.ambient);this.sun=new T.DirectionalLight('#ffe3ad',3.8);this.lightOffset=new T.Vector3(-95,41,-120);this.sun.position.copy(this.lightOffset);this.sun.castShadow=true;this.sun.shadow.mapSize.set(this.touchMode?1024:2048,this.touchMode?1024:2048);Object.assign(this.sun.shadow.camera,{left:-45,right:45,top:45,bottom:-45,near:1,far:240});this.sun.shadow.normalBias=.04;this.scene.add(this.sun);this.scene.add(this.sun.target);
   this.waterFill=new T.DirectionalLight('#b4dbdf',.8);this.waterFill.position.set(28,11,37);this.scene.add(this.waterFill);
@@ -311,6 +312,8 @@ gl_FragColor=vec4(c,1.);
   if(w!==this.viewportWidth||h!==this.viewportHeight||scale!==this.renderer.getPixelRatio()){
    this.viewportWidth=w;this.viewportHeight=h;
    this.renderer.setDrawingBufferSize(w,h,scale);
+   this.renderer.domElement.style.width=w+'px';
+   this.renderer.domElement.style.height=h+'px';
   }
   this.upscaler.resize(this.graphics?.upscaleRatio??1,this.graphics);
  }

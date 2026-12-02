@@ -14,6 +14,8 @@ Workers 和 Pages 共用同一个静态构建脚本。Workers 每次部署会重
 
 部署后 `/` 打开学习中心，`/?play=1` 直接打开自由船坞。教学、工作台和旧查询参数入口继续有效。手机 WebGPU 可以使用 Pages 分配的 HTTPS 地址。浏览器存档按站点地址隔离，可从原站导出蓝图 JSON，再在新站导入。
 
+CMD 和静态部署共用船坞入口。部署生成的 `_headers` 要求浏览器重新验证入口和程序资源的缓存，并指定 WebAssembly MIME 类型。如果 Cloudflare 自定义缓存规则覆盖网站响应头，应让船坞页面和程序资源遵循源站的 `Cache-Control`。船坞会分别提示程序资源加载失败与 WebGL 2 上下文创建失败。
+
 ## 从源码生成
 
 在项目根目录用 Node.js 22 或更新版本运行 `npm run build:pages`。默认输出到 `deploy/`。更新时可先移动上一份 `deploy/`，也可用 `npm run build:pages -- /path/to/new-folder` 指定新目录。成品无须安装依赖或运行服务器程序。可用 `wrangler pages dev deploy` 在本地预览。

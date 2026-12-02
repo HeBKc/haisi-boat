@@ -99,6 +99,23 @@ dialog.game-menu::backdrop { background: #0d1918a8; backdrop-filter: blur(8px); 
 .setting-row { display: flex; align-items: center; justify-content: space-between; min-height: 50px; gap: 8px; padding: 4px 0; border-bottom: 1px solid #d6e2d21e; }
 .setting-row select { max-width: 57%; min-height: 40px; border-radius: 7px; text-overflow: ellipsis; font-size: 13px; }
 .setting-row input[type="checkbox"] { width: 21px; height: 21px; }
+.setting-checkbox { position: relative; display: inline-grid; place-items: center; flex: none; }
+.setting-checkbox input:disabled { opacity: 0; }
+.setting-blocked {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 21px;
+  height: 21px;
+  border: 1px solid #d0b482;
+  border-radius: 4px;
+  color: #f4d092;
+  background: #263639;
+  font-size: 17px;
+  line-height: 1;
+  pointer-events: none;
+}
+.setting-row select:disabled { opacity: .68; }
 .game-settings button { margin-top: 12px; }
 :is(.game-menu,.lesson-hud) a:focus-visible, .lesson-hud summary:focus-visible { outline: 2px solid #f3d697; outline-offset: 3px; }
 

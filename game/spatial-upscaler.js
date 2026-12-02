@@ -14,13 +14,38 @@ void main(){gl_Position=vec4(position.xy,0.,1.);}
 // input resolution avoids repeating the color transform for each EASU tap.
 const displayFragment=`
 uniform sampler2D source;
+uniform bool useEdgeAA;
 ${T.ShaderChunk.tonemapping_pars_fragment}
 ${T.ShaderChunk.colorspace_pars_fragment}
 ${atmosphereDisplay}
 out vec4 outputColor;
+float perceptualLuma(vec3 radiance){
+  return sqrt(clamp(dot(ACESFilmicToneMapping(max(radiance,vec3(0.))),vec3(.2126,.7152,.0722)),0.,1.));
+}
+vec3 resolveEdge(vec2 uv,vec3 center){
+  vec2 stepUV=1./renderSize;
+  vec4 luma=vec4(
+    perceptualLuma(texture(source,uv+stepUV*vec2(-1.,1.)).rgb),
+    perceptualLuma(texture(source,uv+stepUV*vec2(1.,1.)).rgb),
+    perceptualLuma(texture(source,uv+stepUV*vec2(-1.,-1.)).rgb),
+    perceptualLuma(texture(source,uv+stepUV*vec2(1.,-1.)).rgb));
+  float middle=perceptualLuma(center);
+  float low=min(middle,min(min(luma.x,luma.y),min(luma.z,luma.w)));
+  float high=max(middle,max(max(luma.x,luma.y),max(luma.z,luma.w)));
+  if(high-low<max(.035,high*.13))return center;
+  vec2 direction=vec2(luma.z+luma.w-luma.x-luma.y,luma.x+luma.z-luma.y-luma.w);
+  direction=clamp(direction/(min(abs(direction.x),abs(direction.y))+max(dot(luma,vec4(.03125)),.017)),
+    vec2(-5.),vec2(5.))*stepUV;
+  vec3 narrow=.5*(texture(source,uv-direction/6.).rgb+texture(source,uv+direction/6.).rgb);
+  vec3 wide=.5*narrow+.25*(texture(source,uv-direction*.5).rgb+texture(source,uv+direction*.5).rgb);
+  float value=perceptualLuma(wide);
+  return value<low||value>high?narrow:wide;
+}
 void main(){
+  vec2 uv=gl_FragCoord.xy/renderSize;
   vec3 linear=texelFetch(source,ivec2(gl_FragCoord.xy),0).rgb;
-  linear=atmosphereColor(linear,gl_FragCoord.xy/renderSize);
+  if(useEdgeAA)linear=resolveEdge(uv,linear);
+  linear=atmosphereColor(linear,uv);
   outputColor=sRGBTransferOETF(vec4(ACESFilmicToneMapping(linear),1.));
 }
 `;
@@ -52,7 +77,7 @@ export class SpatialUpscaler{
     renderSize.copy(outputSize);
     this.postSettings=settings;
     this.spatial=scale>1;
-    if(!this.supported||(!this.spatial&&!settings.clouds&&!settings.fog&&!settings.bloom)||outputSize.x<2||outputSize.y<2){
+    if(!this.supported||(!this.spatial&&!settings.clouds&&!settings.fog&&!settings.bloom&&!settings.edgeAA)||outputSize.x<2||outputSize.y<2){
       this.release();
       return;
     }
@@ -61,7 +86,7 @@ export class SpatialUpscaler{
       this.input=target(T.HalfFloatType,true,T.LinearFilter);
       this.input.depthTexture=new T.DepthTexture(1,1,T.UnsignedIntType);
       this.displayPass=pass(displayFragment,{source:{value:this.input.texture},toneMappingExposure:{value:1},
-        renderSize:{value:new T.Vector2()},sceneDepth:{value:null},clouds:{value:null},
+        renderSize:{value:new T.Vector2()},sceneDepth:{value:null},clouds:{value:null},useEdgeAA:{value:false},
         bloomNear:{value:null},bloomMedium:{value:null},bloomFar:{value:null},
         useClouds:{value:false},useBloom:{value:false},useFog:{value:false},atPort:{value:false},
         atmosphere:{value:1},...skyPanoramaUniforms(),
@@ -102,6 +127,7 @@ export class SpatialUpscaler{
     if(!this.input)return;
     const {renderer,scene,camera,quad}=this;
     this.displayPass.uniforms.toneMappingExposure.value=renderer.toneMappingExposure;
+    this.displayPass.uniforms.useEdgeAA.value=Boolean(this.postSettings.edgeAA);
     if(sky?.skyPanorama){
       this.displayPass.uniforms.skyPanorama.value=sky.skyPanorama.value;
       this.displayPass.uniforms.skyPanoramaBlend.value=sky.skyPanoramaBlend.value;

@@ -25,6 +25,7 @@ export const defaultPreferences = Object.freeze({
   skyPanorama:'auto', volumetricClouds:'auto', volumetricFog:'auto', bloom:'auto',
   ambientOcclusion: 'auto', globalIllumination:'auto', giStrength:1, materialDetail: 'auto',
   refraction:'auto', timeOfDay:'day', nightInterface:false, boatLights:true,
+  edgeAA:'auto', waterCaustics:'auto', softReflections:'auto',
   physicsHz: 60, maxSteps: 24, speed: 1, waterModel: 'standard', oceanModel: 'classic',
   seaFetch: 12000, seaDepth: 100, waterEffects: 'auto',
 });
@@ -32,7 +33,7 @@ export const defaultPreferences = Object.freeze({
 const key = 'haisi-settings-v1';
 const presetOverrides=['scale','fps','shadow','effects','waterEffects','upscale','temporalTrial','temporalEngine','temporalHigh',
   'lighting','refraction','sky','shafts','skyPanorama','volumetricClouds','volumetricFog','bloom',
-  'ambientOcclusion','globalIllumination','giStrength','materialDetail'];
+  'ambientOcclusion','globalIllumination','giStrength','materialDetail','edgeAA','waterCaustics','softReflections'];
 
 export function applyGraphicsPreset(settings,graphics){
   return normalizePreferences({...settings,...Object.fromEntries(presetOverrides.map(name=>[name,defaultPreferences[name]])),graphics});
@@ -48,6 +49,7 @@ export function normalizePreferences(input = {}) {
     scale: [0,.75,1,1.25,1.65,2], fps: [0,30,60,120], shadow: ['auto','off','low','high'],
     lighting: ['auto','standard','optical'], sky: ['auto','basic','atmosphere'],
     refraction:['auto','off','on'],timeOfDay:['day','night-sea','night'],
+    edgeAA:['auto','off','on'],waterCaustics:['auto','off','on'],softReflections:['auto','off','on'],
     globalIllumination:['auto','off','standard','high','cinematic'],giStrength:[.5,1,1.5,2],
     shafts: ['auto','off','on'], sun: ['golden','morning','day','noon'],
     skyPanorama:['auto','off','on'],volumetricClouds:['auto','off','standard','high'],
@@ -100,6 +102,7 @@ export function effectiveGraphics(settings, mobile) {
   const rich = preset.shadows >= 2048 && settings.effects;
   const ultra = level==='ultra';
   const optics=settings.lighting==='optical'||(settings.lighting==='auto'&&ultra&&settings.effects);
+  const refraction=settings.refraction==='on'||(settings.refraction!=='off'&&(optics||(rich&&!mobile)));
   const gi=settings.globalIllumination??'auto';
   const ambientOcclusion = settings.ambientOcclusion ?? 'auto';
   const materialDetail = settings.materialDetail ?? 'auto';
@@ -114,7 +117,10 @@ export function effectiveGraphics(settings, mobile) {
     effects: settings.effects,
     temporalHigh: Boolean(settings.temporalHigh),
     optics,
-    refraction:settings.refraction==='on'||(settings.refraction!=='off'&&(optics||(rich&&!mobile))),
+    refraction,
+    edgeAA:settings.edgeAA==='on'||(settings.edgeAA!=='off'&&rich),
+    waterCaustics:refraction&&(settings.waterCaustics==='on'||(settings.waterCaustics!=='off'&&ultra&&settings.effects)),
+    softReflections:optics&&(settings.softReflections==='on'||(settings.softReflections!=='off'&&ultra&&settings.effects)),
     atmosphere: settings.sky === 'atmosphere' || (settings.sky === 'auto' && preset.shadows >= 2048),
     shafts: settings.shafts === 'on' || (settings.shafts === 'auto' && preset.shadows >= 2048 && settings.effects && !mobile),
     panorama:settings.skyPanorama==='on'||(settings.skyPanorama==='auto'&&rich),

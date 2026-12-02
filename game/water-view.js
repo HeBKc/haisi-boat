@@ -52,6 +52,7 @@ export class WaterView {
       time:uniform(0),detail:uniform(0),trialGrade:uniform(0),atmosphere:uniform(0),lightDirection:uniform(world.lightOffset.clone().normalize()),
       ...skyPanoramaUniforms(),
       optical:uniform(0),refraction:uniform(0),opticalQuality:uniform(0),nightScene:uniform(0),waterLamp:uniform(new T.Vector4()),sceneColor:uniform(null),sceneDepth:uniform(null),
+      waterCaustics:uniform(false),softReflections:uniform(false),
       sceneProjection:uniform(new T.Matrix4()),
     };
     this.shared=shared;
@@ -97,6 +98,8 @@ export class WaterView {
     this.shared.optical.value=Number(graphics.optics);
     this.shared.refraction.value=Number(graphics.refraction);
     this.shared.opticalQuality.value=Number(graphics.level==='ultra');
+    this.shared.waterCaustics.value=graphics.waterCaustics;
+    this.shared.softReflections.value=graphics.softReflections;
     if(!graphics.optics&&!graphics.refraction&&!graphics.shafts&&graphics.ambientOcclusion==='off'&&graphics.globalIllumination==='off'&&this.target){
       this.target.dispose();
       this.target=null;

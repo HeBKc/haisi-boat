@@ -4,6 +4,8 @@ export const waterReflections = `
 uniform float optical;
 uniform float refraction;
 uniform float opticalQuality;
+uniform bool waterCaustics;
+uniform bool softReflections;
 uniform sampler2D sceneColor;
 uniform sampler2D sceneDepth;
 uniform mat4 sceneProjection;
@@ -70,7 +72,22 @@ vec4 traceWaterRay(vec3 origin,vec3 ray,float surfaceY,float side,out float reac
         if((hitY-surfaceY)*side<-.13){stepAlong+=stride;continue;}
         float confidence=1.-smoothstep(0.,thickness,max(0.,rayNear-sceneZ));
         float validity=smoothstep(.002,.06,edge)*(1.-smoothstep(range*.7,range,reach))*confidence;
-        return vec4(textureLod(sceneColor,uv,0.).rgb,validity);
+        vec3 color=textureLod(sceneColor,uv,0.).rgb;
+        if(softReflections&&side>0.){
+          vec2 spread=vec2(clamp(.8+reach*.13,1.,4.));
+          float weights=1.;
+          for(int j=0;j<4;j++){
+            vec2 axis=j<2?vec2(1.,0.):vec2(0.,1.);
+            vec2 tap=clamp(uv+axis*spread*(j%2==0?1.:-1.)/dimensions,vec2(.001),vec2(.999));
+            float tapDepth=textureLod(sceneDepth,tap,0.).r;
+            float tapZ=projectionB/(tapDepth*2.-1.+projectionA);
+            float weight=.42*(1.-smoothstep(.06,.30+.015*sceneZ,abs(tapZ-sceneZ)));
+            color+=textureLod(sceneColor,tap,0.).rgb*weight;
+            weights+=weight;
+          }
+          color/=weights;
+        }
+        return vec4(color,validity);
       }
     }
     stepAlong+=stride;
@@ -86,7 +103,16 @@ vec3 opticalWater(vec3 point,vec3 n,vec3 eye,vec3 light,vec3 tint,bool clouds) {
   vec4 reflected=vec4(0.),refracted=vec4(0.);
   refractionPath=0.;
   if(optical>.5)reflected=traceWaterRay(point+n*.065,reflection,point.y,1.,reflectionPath);
-  if(refraction>.5)refracted=traceWaterRay(point-n*.06,refract(-eye,n,.7519),point.y,-1.,refractionPath);
+  vec3 underwater=refract(-eye,n,.7519);
+  if(refraction>.5)refracted=traceWaterRay(point-n*.06,underwater,point.y,-1.,refractionPath);
+  if(waterCaustics&&nightScene<.5&&refracted.a>0.){
+    vec2 p=(point+underwater*refractionPath).xz;
+    vec2 wave=p*2.7+vec2(sin(p.y*2.1+time*.91),cos(p.x*1.8-time*.77))*.86;
+    float bands=abs(sin(wave.x)*cos(wave.y)+sin(wave.x*.78+wave.y*.71+time*.83)*.55);
+    float focus=1.-smoothstep(.06,.14+min(.40,fwidth(bands)),bands);
+    float shallow=1.-smoothstep(.8,5.5,refractionPath);
+    refracted.rgb+=refracted.rgb*solarColor(light)*focus*shallow*.88;
+  }
   vec3 transmission=exp(-vec3(.91,.29,.17)*refractionPath);
   vec3 volume=tint+refracted.a*(refracted.rgb-tint)*transmission;
   float cosine=clamp(dot(n,eye),0.,1.);

@@ -1,4 +1,5 @@
 import './module-history.js';
+import {renderStartupMessage} from './webgl-startup.js';
 import {historicalTrials} from './historical-trials.js';
 import {historicalBoats,restoreHistoricalSource} from './historical-boats.js';
 import {lessons,lessonStarter} from './lessons.js';
@@ -522,7 +523,15 @@ function organizeViewTools(){
  });
 }
 palette();tree();displayStats(stats);$('#design-name').value=design.name;inspect();
-try{const [{ShipWorld},site]=await Promise.all([import('./world.js'),freeBuild?import('./citong-build-site.js'):null]);world=new ShipWorld($('#world'),{select,place:placed,placePreview:valid=>workbenchControls.placementPreview(valid),placeCancel:canceledPlacement,transform,transformEnd,frame,damagePreview:info=>{if(!trial||!world.damageTool)return;$('#placement-hint').hidden=false;$('#placement-title').textContent=$('#damage-kind')?.value==='cut'?'点击部件切断一处接合':$('#damage-kind')?.value==='impact'?'点击部件施加实际冲量':info?(info.depth>0?'水下 '+f(info.depth,2)+' m · 破损后可进水':'水线上 '+f(-info.depth,2)+' m · 当前无水头'):'移动到船体上选择落点';$('#placement-hint span').textContent=$('#damage-kind')?.value==='cut'?'点击目标断开连接 · Esc 取消':$('#damage-kind')?.value==='impact'?'点击目标施加冲量 · Esc 取消':'点击施加破损 · 破口面积 '+f(Number($('#hole-area').value),2)+' m²';},damage:(local,owner='hull',point)=>{if(!trial)return;const mode=$('#damage-kind')?.value||'hole';if(mode==='cut'){notice(trial.cut(owner)?'已切断一处接合；结构是否分离取决于剩余连接。':'该位置没有可以切断的父连接。');}else if(mode==='impact'){const impulse=clamp(Number($('#impact-size')?.value)||25,1,200)*1000,eye=world.camera.position.toArray(),direction=(point||trial.world(local,owner)).map((v,i)=>v-eye[i]);trial.impact(owner,local,impulse,direction);notice('已施加 '+f(impulse/1000,0)+' kN·s 撞击冲量。');}else{const p=design.parts.find(p=>p.id===owner);if(owner!=='hull'&&p?.type!=='float'&&!(p&&['panel','beam','bulkhead'].includes(p.type)&&trial.timber.chambers.some(c=>c.members.includes(owner)))){notice('该构件没有围合的船舱；可使用撞击或切断连接工具。');return;}const area=clamp(Number($('#hole-area').value)||.08,.01,2);trial.hole(local,area,owner);notice('已添加 '+f(area,2)+' m² 破损。');}}},{buildSite:site?.makeCitongBuildSite});world.setQuality(settings);world.stats=stats;world.setDesign(design);world.select(selection);world.cameraView('perspective');constructionUI=installConstruction({world,select,design:()=>design,trial:()=>trial,selection:()=>selection,refresh:refreshed,stats:statsUpdate,load:loadDesign,commit,notice,storageKey:STORE_KEY});installMobileUI({world,trial:()=>trial,notice});
+try{
+const [{ShipWorld},site]=await Promise.all([
+ import('./world.js'),
+ freeBuild?import('./citong-build-site.js').catch(error=>{
+  console.warn('刺桐港背景加载失败，使用基础船坞。',error);
+  return null;
+ }):null,
+]);
+world=new ShipWorld($('#world'),{select,place:placed,placePreview:valid=>workbenchControls.placementPreview(valid),placeCancel:canceledPlacement,transform,transformEnd,frame,damagePreview:info=>{if(!trial||!world.damageTool)return;$('#placement-hint').hidden=false;$('#placement-title').textContent=$('#damage-kind')?.value==='cut'?'点击部件切断一处接合':$('#damage-kind')?.value==='impact'?'点击部件施加实际冲量':info?(info.depth>0?'水下 '+f(info.depth,2)+' m · 破损后可进水':'水线上 '+f(-info.depth,2)+' m · 当前无水头'):'移动到船体上选择落点';$('#placement-hint span').textContent=$('#damage-kind')?.value==='cut'?'点击目标断开连接 · Esc 取消':$('#damage-kind')?.value==='impact'?'点击目标施加冲量 · Esc 取消':'点击施加破损 · 破口面积 '+f(Number($('#hole-area').value),2)+' m²';},damage:(local,owner='hull',point)=>{if(!trial)return;const mode=$('#damage-kind')?.value||'hole';if(mode==='cut'){notice(trial.cut(owner)?'已切断一处接合；结构是否分离取决于剩余连接。':'该位置没有可以切断的父连接。');}else if(mode==='impact'){const impulse=clamp(Number($('#impact-size')?.value)||25,1,200)*1000,eye=world.camera.position.toArray(),direction=(point||trial.world(local,owner)).map((v,i)=>v-eye[i]);trial.impact(owner,local,impulse,direction);notice('已施加 '+f(impulse/1000,0)+' kN·s 撞击冲量。');}else{const p=design.parts.find(p=>p.id===owner);if(owner!=='hull'&&p?.type!=='float'&&!(p&&['panel','beam','bulkhead'].includes(p.type)&&trial.timber.chambers.some(c=>c.members.includes(owner)))){notice('该构件没有围合的船舱；可使用撞击或切断连接工具。');return;}const area=clamp(Number($('#hole-area').value)||.08,.01,2);trial.hole(local,area,owner);notice('已添加 '+f(area,2)+' m² 破损。');}}},{buildSite:site?.makeCitongBuildSite});world.setQuality(settings);world.stats=stats;world.setDesign(design);world.select(selection);world.cameraView('perspective');constructionUI=installConstruction({world,select,design:()=>design,trial:()=>trial,selection:()=>selection,refresh:refreshed,stats:statsUpdate,load:loadDesign,commit,notice,storageKey:STORE_KEY});installMobileUI({world,trial:()=>trial,notice});
 const harborLink=document.createElement('a');
 harborLink.href='./harbor.html';harborLink.className='harbor-portal';harborLink.textContent='港口与工具 ↗';
 $('.view-tools').append(harborLink);
@@ -564,6 +573,7 @@ document.body.classList.toggle('night-interface',settings.nightInterface);
 $('#trial-night').onclick=()=>applyPreferences({...settings,timeOfDay:world.night?'day':'night-sea'});
 $('#trial-lights').onclick=()=>applyPreferences({...settings,boatLights:!settings.boatLights});
 const menu=installGameMenu({lesson:lessonId,inTrial:()=>!!trial,settings:()=>settings,upscaleSupported:()=>world.upscaler.supported,
+ graphics:()=>world.graphics,
  temporalFailed:engine=>world.unavailableTemporalEngines?.has(engine),
  usesTemporalGraphics:()=>world.temporalTrial?.canvas.hidden===false,temporalStatus(){
  const unavailable=world.unavailableTemporalEngines;
@@ -586,4 +596,4 @@ const menu=installGameMenu({lesson:lessonId,inTrial:()=>!!trial,settings:()=>set
 },blueprints});
 commit();
 if(!lessonId&&!workshop&&!entry.has('qa')&&!entry.has('play'))menu.open();
-$('#loading').remove();}catch(err){console.error(err);$('#loading p').textContent='三维船坞加载失败：'+err.message+'。请通过 HTTP 打开，并启用 WebGL。';}
+$('#loading').remove();}catch(err){console.error(err);$('#loading p').textContent=renderStartupMessage('三维船坞',err);}
