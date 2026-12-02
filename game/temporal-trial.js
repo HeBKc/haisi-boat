@@ -9,6 +9,7 @@ import {createTrialSky} from './temporal-look.js';
 import {TemporalReflections} from './temporal-reflections.js';
 
 const oceanSegments={low:96,standard:104,high:120,ultra:152};
+const frameTimeout=8000;
 
 export class TemporalTrial{
   static async create(world,engine='pmndrs'){
@@ -142,6 +143,9 @@ export class TemporalTrial{
     const scale=Math.min(1,limit/Math.max(x,y,1),Math.sqrt(pixelBudget/Math.max(1,x*y)));
     const width=Math.max(2,Math.floor(x*scale)),height=Math.max(2,Math.floor(y*scale));
     if(width===this.width&&height===this.height&&ratio===this.ratio)return;
+    // Resizing clears the swap chain. Keep WebGL on screen until the new
+    // resolution has a validated frame.
+    this.canvas.hidden=true;
     this.width=width;this.height=height;this.ratio=ratio;
     this.renderer.setSize(width,height,false);
     this.pass.configure({displayWidth:width,displayHeight:height,ratio});
@@ -349,11 +353,17 @@ export class TemporalTrial{
 
   render(ratio,now){
     if(this.failed)throw this.failed;
-    if(this.framePending)return !this.canvas.hidden;
+    if(this.framePending){
+      // While the canvas is hidden, WebGL is already drawing. Allow shader
+      // compilation to finish on slower GPUs without retiring the renderer.
+      if(!this.canvas.hidden&&now-this.frameStarted>frameTimeout)throw Error('WebGPU frame timed out');
+      return !this.canvas.hidden;
+    }
     this.resize(ratio);
     const {world,camera,ambient,sun,fill,ocean}=this;
     const trial=world.trial;
     if(this.oceanSegments!==oceanSegments[world.graphics.level]){
+      this.canvas.hidden=true;
       this.updateReflections(false);
       ocean.geometry.dispose();
       ocean.geometry=this.oceanPatch();
@@ -421,18 +431,25 @@ export class TemporalTrial{
     }
     const device=this.renderer.backend.device;
     const warming=this.canvas.hidden;
-    if(warming)device.pushErrorScope('validation');
+    if(warming){
+      device.pushErrorScope('out-of-memory');
+      device.pushErrorScope('validation');
+    }
+    let submitted=false;
     try{
       this.updateReflections();
       if(this.boundaries.reflection.enabled.value||this.boundaries.refraction.enabled.value)this.reflections.render(this);
       this.spray.update(this.pass,camera);
       this.pass.renderScene(this.scene,camera,this.last?Math.min(.1,(now-this.last)/1000):1/60);
       this.last=now;
+      submitted=true;
     }finally{
-      const validation=warming?device.popErrorScope():Promise.resolve(null);
-      this.framePending=Promise.all([validation,device.queue.onSubmittedWorkDone()]).then(([error])=>{
+      const checks=warming?[device.popErrorScope(),device.popErrorScope()]:[];
+      this.frameStarted=now;
+      this.framePending=Promise.all([...checks,device.queue.onSubmittedWorkDone()]).then(results=>{
+        const error=results.find(Boolean);
         if(error)throw error;
-        if(!this.disposed&&this.trial===trial)this.canvas.hidden=false;
+        if(submitted&&!this.disposed&&!this.failed&&this.trial===trial)this.canvas.hidden=false;
       }).catch(error=>{this.failed=error;}).finally(()=>{this.framePending=null;});
     }
     return !warming;
