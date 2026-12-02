@@ -1,5 +1,6 @@
 import './module-history.js';
 import * as T from 'three';
+import {createWebGLRenderer,renderStartupMessage} from './webgl-startup.js';
 import {OrbitControls} from '../vendor/OrbitControls.js';
 import {materials} from './assets.js';
 import {buildHarbor,harborTools} from './harbor-scene.js';
@@ -126,7 +127,7 @@ function prepareContactShadows(renderer,scene,harbor,ao,sky,river,retainedWater)
 async function init(){
   const scene=new T.Scene();
   scene.background=new T.Color('#c3b88f');
-  const renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
+  const renderer=createWebGLRenderer();
   renderer.setPixelRatio(Math.min(devicePixelRatio,narrow?1.25:1.6));
   const upscaler=new SpatialUpscaler(renderer);
   renderer.shadowMap.enabled=true;
@@ -264,5 +265,5 @@ async function init(){
 
 init().catch(error=>{
   console.error(error);
-  loading.textContent='船场加载失败。请使用支持 WebGL 2 的浏览器。';
+  loading.textContent=renderStartupMessage('船场',error);
 });

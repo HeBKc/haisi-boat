@@ -5,6 +5,7 @@ import {modules} from './module-catalog.js';
 import {trialDepths} from './trial-setup.js';
 
 const field = (name, title, choices) => `<label class="setting-row"><span>${title}</span><select name="${name}">${choices.map(([value, label]) => `<option value="${value}">${label}</option>`).join('')}</select></label>`;
+const onOff=[['auto','跟随画质'],['off','关闭'],['on','开启']];
 
 export function installGameMenu(api) {
   const menu = document.createElement('dialog');
@@ -47,6 +48,9 @@ export function installGameMenu(api) {
         <p>SSAO 加深结构相接处的环境阴影。视差在近距离改变木纹的可见深度。</p>
         ${field('lighting','水面光线渲染',[['auto','跟随预设'],['standard','标准'],['optical','屏幕空间追踪']])}
         ${field('refraction','水下折射',[['auto','跟随预设'],['off','关闭'],['on','开启']])}
+        ${field('waterCaustics','浅水焦散（WebGL）',onOff)}
+        ${field('softReflections','柔化水面倒影（WebGL）',onOff)}
+        ${field('edgeAA','边缘抗锯齿（WebGL）',onOff)}
         ${field('sky','天空光照',[['auto','跟随预设'],['atmosphere','大气散射'],['basic','简洁天空']])}
         ${field('sun','太阳高度',[['golden','金色斜阳 · 11°'],['morning','晨光 · 25°'],['day','日间 · 48°'],['noon','正午 · 68°']])}
         ${field('skyPanorama','实拍 HDR 天空',[['auto','跟随预设'],['off','关闭'],['on','开启']])}
@@ -133,7 +137,11 @@ export function installGameMenu(api) {
       upscale.disabled=!supported&&!(webgpu&&wanted);
       temporalTrial.disabled=!webgpu;
       temporalEngine.disabled=!webgpu||!wanted;
-      for(const option of temporalEngine.options)option.disabled=!usable(option.value);
+      for(const option of temporalEngine.options){
+        option.dataset.label??=option.textContent;
+        option.disabled=!usable(option.value);
+        option.textContent=(option.disabled?'⊘ ':'')+option.dataset.label;
+      }
       temporalHigh.disabled=temporalEngine.disabled||upscale.value==='off';
       const activeGPU=api.usesTemporalGraphics();
       globalIllumination.disabled=activeGPU;
@@ -145,6 +153,36 @@ export function installGameMenu(api) {
         form.elements[name].disabled=atNight||activeGPU;
       form.elements.ambientOcclusion.disabled=activeGPU;
       form.elements.bloom.disabled=activeGPU||!supported;
+      const graphics=api.graphics();
+      form.elements.edgeAA.disabled=activeGPU||!supported;
+      form.elements.waterCaustics.disabled=activeGPU||atNight||!graphics.refraction;
+      form.elements.softReflections.disabled=activeGPU||!graphics.optics;
+      for(const input of [temporalTrial,temporalHigh]){
+        const row=input.closest('.setting-row');
+        let marker=row.querySelector('.setting-blocked');
+        if(!marker){
+          marker=document.createElement('span');
+          marker.className='setting-blocked';
+          const box=document.createElement('span');
+          box.className='setting-checkbox';
+          input.before(box);
+          box.append(input,marker);
+          marker.setAttribute('aria-hidden','true');
+          marker.textContent='⊘';
+        }
+        const reason=input===temporalTrial?(available?'当前设备未提供可用的 WebGPU':'正在检测 WebGPU'):
+          !webgpu?'当前设备未提供可用的 WebGPU':!wanted?'请先开启 WebGPU 时域超分':'请选择超分辨率档位';
+        marker.hidden=!input.disabled;
+        row.title=input.disabled?reason:'';
+        if(input.disabled)input.setAttribute('aria-description',reason);
+        else input.removeAttribute('aria-description');
+      }
+      for(const [name,reason] of [['edgeAA',activeGPU?'当前试航使用 WebGPU':'需要浮点颜色缓冲'],
+        ['waterCaustics',activeGPU?'当前试航使用 WebGPU':atNight?'需要日光':'请先开启水下折射'],
+        ['softReflections',activeGPU?'当前试航使用 WebGPU':'请先开启屏幕空间追踪']]){
+        const input=form.elements[name];
+        input.closest('.setting-row').title=input.disabled?reason:'';
+      }
       temporalHelp.textContent=api.temporalStatus()||
         (available?webgpu?temporalDescription:'当前设备未提供可用的 WebGPU 适配器。': '正在检测 WebGPU 和 FSR 能力…');
       form.querySelector('[data-upscale-help]').textContent=supported?'WebGL 使用 FSR 1。百分比为场景相对输出的单边渲染比例。':webgpu?'自由海试开启 WebGPU 后可选超分档位。':'当前图形设备使用原始分辨率。';

@@ -62,3 +62,15 @@ test('FSR choices depend on both device feature and per-stage storage textures',
   }
   assert.deepEqual(await probeTemporalGraphics(null),{pmndrs:false,fsr2:false,fsr3:false});
 });
+
+test('high-end mobile enhancements follow presets and their optical dependencies',()=>{
+  const mobile=options=>effectiveGraphics(normalizePreferences(options),true);
+  assert.equal(mobile({graphics:'standard'}).edgeAA,false);
+  assert.equal(mobile({graphics:'high'}).edgeAA,true);
+  assert.equal(mobile({graphics:'ultra'}).waterCaustics,true);
+  assert.equal(mobile({graphics:'ultra'}).softReflections,true);
+  assert.equal(mobile({graphics:'ultra',refraction:'off'}).waterCaustics,false);
+  assert.equal(mobile({graphics:'ultra',lighting:'standard'}).softReflections,false);
+  assert.equal(mobile({graphics:'low',lighting:'optical',softReflections:'on'}).softReflections,true);
+  assert.equal(applyGraphicsPreset(normalizePreferences({edgeAA:'off'}),'high').edgeAA,'auto');
+});

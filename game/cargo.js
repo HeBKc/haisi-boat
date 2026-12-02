@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {createWebGLRenderer,renderStartupMessage} from './webgl-startup.js';
 import {OrbitControls} from '../vendor/OrbitControls.js';
 import {GLTFLoader} from '../vendor/GLTFLoader.js';
 import {cargoItems,cargoSources} from './cargo-data.js';
@@ -133,7 +134,7 @@ exportButton.onclick=()=>{
  status.textContent='已导出器形与 UV。';
 };
 try{
- renderer=new T.WebGLRenderer({antialias:true,alpha:true});renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));
+ renderer=createWebGLRenderer({alpha:true});renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));
  renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap;
  renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.1;
  host.append(renderer.domElement);controls=new OrbitControls(camera,renderer.domElement);
@@ -167,5 +168,5 @@ try{
  };
  requestAnimationFrame(draw);
 }catch(error){
- console.error(error);select(selected);$('#view-status').textContent='三维画面加载失败，请通过 Launch.cmd 打开并启用 WebGL。';
+ console.error(error);select(selected);$('#view-status').textContent=renderStartupMessage('货物馆',error);
 }
