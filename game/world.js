@@ -301,9 +301,17 @@ gl_FragColor=vec4(c,1.);
   if(!w||!h)return;
   this.camera.aspect=w/h;
   this.camera.updateProjectionMatrix();
-  const scale=Math.min(this.graphics?.scale||1,Math.sqrt(9000000/(w*h)));
-  if(this.renderer.getPixelRatio()!==scale)this.renderer.setPixelRatio(scale);
-  this.renderer.setSize(w,h);
+  const gl=this.renderer.getContext();
+  if(gl.isContextLost())return;
+  this.viewportLimit??=gl.getParameter(gl.MAX_VIEWPORT_DIMS);
+  const max=this.renderer.capabilities.maxTextureSize;
+  const scale=Math.min(this.graphics?.scale||1,Math.sqrt(9000000/(w*h)),
+   Math.min(max,this.viewportLimit[0])/w,Math.min(max,this.viewportLimit[1])/h);
+  // Assigning canvas dimensions clears its contents, even at the same size.
+  if(w!==this.viewportWidth||h!==this.viewportHeight||scale!==this.renderer.getPixelRatio()){
+   this.viewportWidth=w;this.viewportHeight=h;
+   this.renderer.setDrawingBufferSize(w,h,scale);
+  }
   this.upscaler.resize(this.graphics?.upscaleRatio??1,this.graphics);
  }
  animate(timestamp=performance.now()){

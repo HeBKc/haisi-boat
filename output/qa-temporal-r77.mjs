@@ -320,6 +320,44 @@ async function run(){
   await waitFor(glOnly?'qaWorld.trial && qaWorld.upscaler.input && qaWorld.water.fields?.sea.length':
    'qaWorld.temporalTrial?.last && !qaWorld.temporalTrial.canvas.hidden');
  };
+ if(process.env.HAISI_QA_RESIZE_HANDOFF==='1'){
+  await launch();
+  const unchanged=await evaluate(`(()=>{
+   const renderer=qaWorld.renderer, resize=renderer.setDrawingBufferSize, setSize=renderer.setSize;
+   let calls=0;
+   renderer.setDrawingBufferSize=(...args)=>{calls++;return resize.call(renderer,...args);};
+   renderer.setSize=(...args)=>{calls++;return setSize.call(renderer,...args);};
+   try{qaWorld.resize();return calls;}
+   finally{renderer.setDrawingBufferSize=resize;renderer.setSize=setSize;}
+  })()`);
+  assert.equal(unchanged,0,'same-size trial resize should preserve the WebGL canvas');
+  await evaluate(`(()=>{
+   const trial=qaWorld.temporalTrial,draw=trial.pass.renderScene;
+   trial.pass.renderScene=function(...args){
+    if(trial.ratio===2){
+     trial.pass.renderScene=draw;
+     window.qaResizeHidden=trial.canvas.hidden;
+    }
+    return draw.apply(this,args);
+   };
+   return true;
+  })()`);
+  await changeSetting('upscale','performance');
+  await waitFor('qaWorld.temporalTrial?.ratio===2 && !qaWorld.temporalTrial.canvas.hidden');
+  assert.equal(await evaluate('window.qaResizeHidden'),true,'replacement WebGPU frame is drawn before revealing the canvas');
+  const fallback=await evaluate(`(()=>{
+   const world=qaWorld,trial=world.temporalTrial;
+   trial.framePending=new Promise(()=>{});
+   trial.frameStarted=performance.now()-9000;
+   window.qaFallbackFrame=world.renderer.info.render.frame;
+   return world.tryTemporalTrial(performance.now());
+  })()`);
+  assert.equal(fallback,false);
+  await waitFor('!qaWorld.temporalTrial && qaWorld.renderer.info.render.frame>qaFallbackFrame');
+  assert.deepEqual(errors,[]);
+  console.log(JSON.stringify({resized:true,stalledWebGPUFallback:true,errors}));
+  return;
+ }
  if(glOnly){
   await waitFor('qaWorld.ambientOcclusion.uniforms.contactAOEnabled.value');
   const colored=await evaluate(`(()=>{
