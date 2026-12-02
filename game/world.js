@@ -1,7 +1,9 @@
 import {TerrainScene} from './terrain-scene.js';
 import {buildDock} from './dock-scene.js';
 import * as T from 'three';
+import {verifyTemporalEngine} from './graphics-capabilities.js';
 import {createWebGLRenderer} from './webgl-startup.js';
+import {addSeaBeacon,updateSeaBeacons} from './sea-beacons.js';
 import {updateBoatLights} from './boat-lights.js';
 import {OrbitControls} from '../vendor/OrbitControls.js';
 import {TransformControls} from '../vendor/TransformControls.js';
@@ -65,7 +67,9 @@ export class ShipWorld{
   this.damageGroup=new T.Group();this.boat.add(this.damageGroup);this.setQuality(defaultPreferences);this.animate();
  }
  previewDamage(){this.boat.updateMatrixWorld(true);const hits=this.ray.intersectObjects([this.hullNode,...this.partNodes.values()],true).filter(h=>{let n=h.object;while(n){if(!n.visible)return false;n=n.parent;}return true;});if(!hits[0]){this.events.damagePreview?.(null);return;}const p=hits[0].point,owner=hits[0].object.userData.partId||HULL,depth=wave(p.x,p.z,this.trial.time,this.trial.environment)-p.y;this.events.damagePreview?.({depth,owner,local:this.trial.designPoint(p.toArray(),owner)});}
- makeReefs(){this.reefs=new T.Group();this.scene.add(this.reefs);for(const r of REEFS){const rock=mesh(new T.IcosahedronGeometry(r.radius,1),this.m.stone,this.reefs,[r.x,r.height-r.radius,r.z]);rock.rotation.set(.1,.3,.05);const pole=new T.Group();cylinder(pole,.08,.08,5,[0,2.5,0],this.m.brass);mesh(new T.PlaneGeometry(1.4,.7),this.m.red,pole,[.7,4.5,0]);pole.position.set(r.x+r.radius+2,0,r.z);this.reefs.add(pole);}}
+ makeReefs(){this.reefs=new T.Group();this.scene.add(this.reefs);for(const r of REEFS){const rock=mesh(new T.IcosahedronGeometry(r.radius,1),this.m.stone,this.reefs,[r.x,r.height-r.radius,r.z]);rock.rotation.set(.1,.3,.05);const pole=new T.Group();cylinder(pole,.08,.08,5,[0,2.5,0],this.m.brass);mesh(new T.PlaneGeometry(1.4,.7),this.m.red,pole,[.7,4.5,0]);pole.position.set(r.x+r.radius+2,0,r.z);this.reefs.add(pole);}
+  this.seaBeacons=[[105,4,-8,11],[275,4.5,60,14],[173,.6,86,16]].map(([x,y,z,height],i)=>addSeaBeacon(this.reefs,x,y,z,height,i*2.1));
+ }
  syncBuildSite(){
   if(!this.buildSite)return;
   const atPort=!this.trial;
@@ -255,6 +259,7 @@ gl_FragColor=vec4(c,1.);
  recordTemporalFailure(engine,error){
   this.unavailableTemporalEngines??=new Set();
   this.unavailableTemporalEngines.add(engine);
+  this.host.dispatchEvent(new Event('haisi-render-capabilities',{bubbles:true}));
   console.warn(`WebGPU temporal sea trial (${engine}) unavailable`,error);
  }
  tryTemporalTrial(timestamp){
@@ -264,10 +269,12 @@ gl_FragColor=vec4(c,1.);
   }
   const requested=this.qualitySettings.temporalEngine;
   const engine=this.unavailableTemporalEngines?.has(requested)?'pmndrs':requested;
+  if(engine==='pmndrs'&&this.graphics.upscaleRatio===1){this.temporalTrial?.hide();return false;}
   if(this.temporalTrial&&this.temporalTrial.engine!==engine){
    const previous=this.temporalTrial;
    this.temporalTrial=null;
    previous.dispose();
+   this.host.dispatchEvent(new Event('haisi-render-capabilities',{bubbles:true}));
   }
   if(this.temporalTrial){
    const active=this.temporalTrial;
@@ -279,7 +286,10 @@ gl_FragColor=vec4(c,1.);
     this.recordTemporalFailure(engine,error);
    }
   }else if(!this.temporalTrialPending&&!this.unavailableTemporalEngines?.has(engine)&&navigator.gpu){
-   this.temporalTrialPending=import('./temporal-trial.js').then(async({TemporalTrial})=>{
+   this.temporalTrialPending=verifyTemporalEngine(engine).then(async verified=>{
+    if(!verified)throw Error('FidelityFX GPU frame check failed');
+    if(!this.temporalTrialEnabled||!this.trial||this.qualitySettings.temporalEngine!==requested)return;
+    const {TemporalTrial}=await import('./temporal-trial.js');
     const next=await TemporalTrial.create(this,engine);
     try{
      next.resize(this.graphics.upscaleRatio);
@@ -332,6 +342,7 @@ gl_FragColor=vec4(c,1.);
   this.cgMarker.position.set(...(this.trial?.cg||this.stats?.cg||[0,1,0]));
   this.controls.update();
   updateBoatLights(this);
+  updateSeaBeacons(this.seaBeacons,this.night,this.graphics.localSeaMist,this.elapsed);
   this.sky.position.copy(this.camera.position);
   if(this.outline.visible&&this.selection?.kind==='part')this.outline.setFromObject(this.partNodes.get(this.selection.id));
   this.terrain.update(this.trial?new T.Vector3(...this.trial.position):new T.Vector3(),this.graphics);

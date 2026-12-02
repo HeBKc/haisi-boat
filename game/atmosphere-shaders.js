@@ -92,10 +92,11 @@ uniform sampler2D sceneDepth,clouds,bloomNear,bloomMedium,bloomFar;
 uniform vec2 renderSize;
 uniform vec3 sunDirection;
 uniform bool useClouds,useBloom,useFog,atPort;
+uniform bool localSeaMist;
 ${cameraRay}
 ${skyDetail}
 vec3 atmosphereColor(vec3 color,vec2 uv){
-  if(useFog||useClouds){
+  if(useFog||useClouds||localSeaMist){
     float depth=texture(sceneDepth,uv).r;
     bool sky=depth>=1.;
     if(useClouds&&sky){
@@ -115,6 +116,24 @@ vec3 atmosphereColor(vec3 color,vec2 uv){
       vec3 air=mix(vec3(.30,.43,.50),clearSky(ray,sunDirection),.47);
       air+=solarColor(sunDirection)*.39*pow(max(0.,dot(ray,sunDirection)),16.);
       color=mix(air,color,transmittance);
+    }
+    if(localSeaMist){
+      vec3 eye=cameraWorld[3].xyz;
+      vec3 delta=mat3(cameraWorld)*viewPoint(uv,depth);
+      vec3 ray=normalize(delta);
+      float range=min(length(delta),520.);
+      float opacity=0.;
+      for(int i=0;i<8;i++){
+        vec3 point=eye+ray*range*(float(i)+.5)/8.;
+        vec2 a=(point.xz-vec2(115.,-14.))/vec2(72.,49.);
+        vec2 b=(point.xz-vec2(235.,71.))/vec2(98.,57.);
+        opacity+=(exp(-dot(a,a))+exp(-dot(b,b)))*exp(-abs(point.y-1.5)/12.);
+      }
+      float scatter=1.-exp(-opacity*range*.00068);
+      float glow=pow(max(dot(ray,sunDirection),0.),11.);
+      vec3 mist=mix(vec3(.34,.44,.54),vec3(.039,.071,.12),nightScene);
+      mist+=mix(vec3(.68,.50,.32),vec3(.16,.24,.42),nightScene)*glow;
+      color=mix(color,mist,scatter);
     }
   }
   if(useBloom)color+=.24*texture(bloomNear,uv).rgb+.15*texture(bloomMedium,uv).rgb+.09*texture(bloomFar,uv).rgb;

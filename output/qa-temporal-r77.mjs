@@ -10,6 +10,7 @@ const artifacts=path.resolve(process.env.HAISI_QA_OUTPUT??'output/r78');
 const software=process.env.HAISI_QA_SOFTWARE==='1';
 const temporalHigh=process.env.HAISI_QA_TEMPORAL_HIGH==='1';
 const graphicsRevision=process.env.HAISI_QA_R81==='1';
+const seaLighting=process.env.HAISI_QA_R83==='1';
 const glOnly=process.env.HAISI_QA_WEBGL==='1';
 const benchmark=process.env.HAISI_QA_BENCHMARK==='1';
 const temporalEngine=process.env.HAISI_QA_TEMPORAL_ENGINE??'pmndrs';
@@ -87,7 +88,7 @@ async function run(){
   return info.result.value;
  };
  const waitFor=async expression=>{
-  const deadline=Date.now()+90000;
+  const deadline=Date.now()+(software&&seaLighting?180000:90000);
   do{if(await evaluate(expression))return;await pause(100);}while(Date.now()<deadline);
   throw Error(`${expression} failed: ${JSON.stringify([...errors,...rendererWarnings])}`);
  };
@@ -306,11 +307,11 @@ async function run(){
   assert.deepEqual(errors,[]);
   return;
  }
- await call('Emulation.setDeviceMetricsOverride',{width:software?540:1090,height:software?500:720,deviceScaleFactor:1,mobile:false});
- if(graphicsRevision&&glOnly)
+ await call('Emulation.setDeviceMetricsOverride',{width:software?(seaLighting?450:540):1090,height:software?(seaLighting?400:500):720,deviceScaleFactor:1,mobile:false});
+ if((graphicsRevision||seaLighting)&&glOnly)
   await call('Page.addScriptToEvaluateOnNewDocument',{source:"Object.defineProperty(navigator,'gpu',{value:undefined});"});
  await goto('/home.html');await waitFor('document.readyState==="complete"');
- await evaluate(`localStorage.setItem('haisi-settings-v1',JSON.stringify({graphics:'low',waterEffects:'high',fps:30,upscale:'balanced',temporalTrial:${!glOnly},temporalEngine:${JSON.stringify(temporalEngine)},temporalHigh:${temporalHigh},diffuseBounce:${glOnly}}));`);
+ await evaluate(`localStorage.setItem('haisi-settings-v1',JSON.stringify({graphics:'low',waterEffects:'high',fps:30,upscale:${JSON.stringify(seaLighting&&!glOnly?'nativeAA':'balanced')},temporalTrial:${!glOnly},temporalEngine:${JSON.stringify(temporalEngine)},temporalHigh:${temporalHigh},diffuseBounce:${glOnly&&!seaLighting},refraction:${JSON.stringify(seaLighting?'on':'auto')},materialDetail:${JSON.stringify(seaLighting?'hd':'auto')},shafts:${JSON.stringify(seaLighting?'on':'auto')},seaMist:${JSON.stringify(seaLighting?'on':'auto')}}));`);
  await goto('/?play=1&qa=1');await waitFor('!document.querySelector("#loading")');await grab();await offscreen();
  if(graphicsRevision)assert(await installLantern(),'lantern is placeable and its switch updates the blueprint');
  const launch=async()=>{
@@ -320,6 +321,74 @@ async function run(){
   await waitFor(glOnly?'qaWorld.trial && qaWorld.upscaler.input && qaWorld.water.fields?.sea.length':
    'qaWorld.temporalTrial?.last && !qaWorld.temporalTrial.canvas.hidden');
  };
+ if(seaLighting){
+  await launch();
+  const collect=()=>evaluate(`({
+   grade:qaWorld.renderer.toneMapping,gpuGrade:qaWorld.temporalTrial?.renderer.toneMapping,
+   clarity:qaWorld.water.shared.waterTransmission.value,
+   gpuClarity:qaWorld.temporalTrial?.boundaries.transmission.value,
+   environment:Boolean(qaWorld.scene.environment),
+   gpuEnvironment:Boolean(qaWorld.temporalTrial?.scene.environment),
+   mist:qaWorld.graphics.localSeaMist,shafts:qaWorld.graphics.shafts,
+   beacons:qaWorld.seaBeacons.filter(beacon=>beacon.light.visible && beacon.beam.visible).length,
+   gpuBeacons:qaWorld.temporalTrial?.beacons.filter(light=>light.visible).length,
+   ratio:qaWorld.temporalTrial?.ratio,engine:qaWorld.temporalTrial?.engine
+  })`);
+  const day=await collect();
+  assert(day.environment&&day.mist&&day.shafts);
+  assert.equal(day.beacons,0);
+  if(!glOnly){
+   assert.equal(day.engine,temporalEngine);
+   assert.equal(day.ratio,1);
+   assert.equal(day.gpuGrade,day.grade);
+   assert(day.gpuEnvironment);
+  }
+  await evaluate("qaWorld.cameraView('sun')");
+  if(!glOnly)await waitFor('qaWorld.temporalTrial.view==="sun"');
+  await (glOnly?shot:captureTrial)('r83-day');
+  await changeSetting('waterClarity','clear');
+  await changeSetting('colorGrade','neutral');
+  await evaluate("document.querySelector('#trial-night').click()");
+  await waitFor(glOnly?'qaWorld.night && qaWorld.seaBeacons.every(b=>b.light.visible)':'qaWorld.temporalTrial.night && !qaWorld.temporalTrial.canvas.hidden && qaWorld.temporalTrial.beacons.every(b=>b.visible)');
+  const night=await collect();
+  assert.notEqual(night.grade,day.grade);
+  assert(night.clarity>day.clarity);
+  assert.equal(night.beacons,3);
+  if(!glOnly){
+   assert.equal(night.gpuGrade,night.grade);
+   assert.equal(night.gpuClarity,night.clarity);
+   assert.equal(night.gpuBeacons,3);
+  }
+  await (glOnly?shot:captureTrial)('r83-night');
+  await evaluate("document.querySelector('#game-menu-open').click();document.querySelector('[data-menu-tab=settings]').click();");
+  await waitFor(glOnly?'document.querySelector("[name=temporalTrial]").disabled':`['fsr2','fsr3'].every(engine=>!document.querySelector('option[value='+engine+']').disabled)`);
+  const availability=await evaluate(`({
+   fsr2:document.querySelector('option[value=fsr2]').disabled,
+   fsr3:document.querySelector('option[value=fsr3]').disabled,
+   native:document.querySelector('option[value=nativeAA]').disabled
+  })`);
+  assert.deepEqual(availability,{fsr2:glOnly,fsr3:glOnly,native:glOnly});
+  await evaluate("document.querySelector('[data-menu-action=resume]').click();");
+  if(!glOnly){
+   await changeSetting('upscale','performance');
+   await waitFor('qaWorld.temporalTrial?.ratio===2 && !qaWorld.temporalTrial.canvas.hidden');
+   await changeSetting('upscale','nativeAA');
+   await waitFor('qaWorld.temporalTrial?.ratio===1 && !qaWorld.temporalTrial.canvas.hidden');
+   const refracted=await probeTransmission();
+   assert(refracted>0,'a submerged surface contributes refraction pixels');
+  }else{
+   await goto('/navigation.html');
+   await waitFor('location.pathname==="/navigation.html" && !document.querySelector("#nav-loading")');
+   await grab();
+   await evaluate("if(!document.body.classList.contains('night-navigation')) document.querySelector('#nav-night').click()");
+   await waitFor('document.body.classList.contains("night-navigation") && qaWorld.night && qaWorld.graphics.localSeaMist && qaWorld.graphics.shafts');
+   assert.equal(await evaluate('qaWorld.scene.children.filter(group=>group.isGroup&&!group.visible && group.children.filter(child=>child.isGroup&&child.children.some(light=>light.isSpotLight)).length===3).length'),2);
+  }
+  assert.deepEqual(errors,[]);
+  assert.deepEqual(rendererWarnings,[]);
+  console.log(JSON.stringify({day,night,availability},null,2));
+  return;
+ }
  if(process.env.HAISI_QA_RESIZE_HANDOFF==='1'){
   await launch();
   const unchanged=await evaluate(`(()=>{

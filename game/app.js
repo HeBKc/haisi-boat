@@ -579,6 +579,7 @@ const menu=installGameMenu({lesson:lessonId,inTrial:()=>!!trial,settings:()=>set
  const unavailable=world.unavailableTemporalEngines;
  if(!settings.temporalTrial||!unavailable)return '';
  if(unavailable.has('pmndrs')&&(settings.temporalEngine==='pmndrs'||unavailable.has(settings.temporalEngine)))return '此浏览器未能启动 WebGPU 时域超分，本次使用 WebGL 画面。';
+ if(unavailable.has(settings.temporalEngine)&&settings.upscale==='nativeAA')return '所选算法在此设备上不可用，本次使用 WebGL 原生分辨率。';
  if(unavailable.has(settings.temporalEngine))return '所选算法在此设备上不可用，自由海试将尝试兼容算法。';
  return '';
 },apply(next){

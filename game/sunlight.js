@@ -26,7 +26,12 @@ void main(){
   vec3 ray=normalize(mat3(cameraWorld)*view.xyz);
   float mu=max(0.,dot(ray,lightDirection));
   float cloud=useVolumeClouds?texture2D(volumeClouds,screenUV).a:(showClouds>.5?cloudCover(ray,time):0.);
-  float bright=(.67*pow(mu,145.)+.32*pow(mu,2100.));
+  vec3 right=normalize(cross(lightDirection,vec3(0.,1.,0.)));
+  vec3 up=cross(right,lightDirection);
+  float angle=atan(dot(ray,up)+1e-7,dot(ray,right));
+  float gaps=.53*sin(angle*9.+.8*cos(angle*4.))+.32*sin(angle*14.+1.7)+.15*cos(angle*3.);
+  float bands=(.19+.81*smoothstep(-.28,.65,gaps))*(.20+.80*smoothstep(-.25,.72,-sin(angle)));
+  float bright=.70*pow(mu,92.)*mix(bands,1.,smoothstep(.99955,.99998,mu))+.25*pow(mu,2100.);
   gl_FragColor=vec4(vec3(sky*bright*(1.-.98*cloud)*smoothstep(0.,.035,ray.y)),1.);
 }
 `;
@@ -122,7 +127,7 @@ export function setSunlight(world,settings,graphics){
   }
   world.water.shared.atmosphere.value=Number(graphics.atmosphere);
   world.buildSite?.mistColor.set(night?0x20314a:0xa7b0ae);
-  world.shafts.configure(graphics.shafts&&!night,color);
+  world.shafts.configure(graphics.shafts,world.sun.color);
   if(reposition)world.cameraView('sun');
 }
 
@@ -150,7 +155,7 @@ export class SunShafts {
     this.sunUV=new T.Vector2();
     this.mask=pass(sunMaskFragment,{
       sceneDepth:uniform(null),inverseProjection:uniform(new T.Matrix4()),cameraWorld:uniform(new T.Matrix4()),
-      lightDirection:sky.lightDirection,time:sky.time,atmosphere:sky.atmosphere,showClouds:uniform(0),
+      lightDirection:sky.lightDirection,time:sky.time,atmosphere:sky.atmosphere,nightScene:sky.nightScene,showClouds:uniform(0),
       volumeClouds:uniform(null),useVolumeClouds:uniform(false),
     });
     this.blur=pass(sunShaftFragment,{mask:uniform(null),sunUV:uniform(this.sunUV)});
@@ -183,7 +188,7 @@ export class SunShafts {
     const overscan=Math.max(0,-x,-y,x-1,y-1);
     if(overscan>=.20)return false;
     this.sunUV.set(x,y);
-    this.blend.uniforms.exposure.value=.36*(1-T.MathUtils.smoothstep(overscan,0,.20));
+    this.blend.uniforms.exposure.value=(this.sky.nightScene.value?.48:.61)*(1-T.MathUtils.smoothstep(overscan,0,.20));
     return true;
   }
 
@@ -203,7 +208,7 @@ export class SunShafts {
     u.sceneDepth.value=depth;
     u.inverseProjection.value.copy(camera.projectionMatrixInverse);
     u.cameraWorld.value.copy(camera.matrixWorld);
-    u.showClouds.value=Number(Boolean(this.sky.atmosphere.value||this.sky.detail.value));
+    u.showClouds.value=this.sky.nightScene.value?0:Number(Boolean(this.sky.atmosphere.value||this.sky.detail.value));
     u.volumeClouds.value=clouds;
     u.useVolumeClouds.value=Boolean(clouds);
     const clear=renderer.autoClear;

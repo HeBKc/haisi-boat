@@ -1,11 +1,11 @@
 import * as T from '../vendor/webgpu/three.webgpu.js';
 import {cameraPosition,float,normalWorld,positionWorld,texture,uniform,wgslFn} from '../vendor/webgpu/three.tsl.js';
-import {temporalWaterNormal,trialSeaFog} from './temporal-look.js';
+import {temporalWaterNormal} from './temporal-look.js';
 
 // Traverse in screen space with perspective-correct view depths, as in the
 // WebGL water ray tracer. Both rays share the opaque color and depth capture.
 const trace=wgslFn(`
-fn seaOptics(point:vec3f, normal:vec3f, eye:vec3f, camera:vec3f, side:f32, steps:i32, night:f32, view:mat4x4f, projection:mat4x4f,
+fn seaOptics(point:vec3f, normal:vec3f, eye:vec3f, camera:vec3f, side:f32, steps:i32, waterTint:vec3f, absorption:vec3f, view:mat4x4f, projection:mat4x4f,
  depthMap:texture_depth_2d, colorMap:texture_2d<f32>) -> vec4f {
   let start = (view * vec4f(point + normal * .07 * side, 1.)).xyz;
   let ray=select(refract(-eye,normal,.7519),reflect(-eye,normal),side>0.);
@@ -56,8 +56,7 @@ fn seaOptics(point:vec3f, normal:vec3f, eye:vec3f, camera:vec3f, side:f32, steps
           (1.-smoothstep(80.,120.,-start.z));
         var color=textureLoad(colorMap,vec2i(pixel),0).rgb;
         if(side<0.){
-          let tint=mix(vec3f(.023,.125,.157),vec3f(.004,.018,.029),night);
-          color=tint+(color-tint)*exp(-vec3f(.91,.29,.17)*distance);
+          color=waterTint+(color-waterTint)*exp(-absorption*distance);
         }
         return vec4f(color*validity,validity);
       }
@@ -82,7 +81,8 @@ export class TemporalReflections{
       .map(([enabled,target,side])=>{
         const material=new T.MeshBasicNodeMaterial({depthTest:false,depthWrite:false,toneMapped:false,fog:false});
         material.fragmentNode=trace({
-          point:positionWorld,eye,camera:cameraPosition,side:float(side),steps:this.steps,night:boundaries.night,
+          point:positionWorld,eye,camera:cameraPosition,side:float(side),steps:this.steps,
+          waterTint:boundaries.waterTint.mul(boundaries.night.mul(-.75).add(1)),absorption:boundaries.absorption,
           normal:temporalWaterNormal(normalWorld,eye),
           view:this.view,projection:this.projection,depthMap:texture(this.capture.depthTexture),colorMap:texture(this.capture.texture),
         });
@@ -92,7 +92,6 @@ export class TemporalReflections{
         scene.add(surface);
         return {enabled,target,surface,scene};
       });
-    this.fog=trialSeaFog(boundaries.lightDirection,boundaries.night);
   }
 
   render(trial){

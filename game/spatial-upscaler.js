@@ -15,12 +15,18 @@ void main(){gl_Position=vec4(position.xy,0.,1.);}
 const displayFragment=`
 uniform sampler2D source;
 uniform bool useEdgeAA;
+uniform int colorMapping;
 ${T.ShaderChunk.tonemapping_pars_fragment}
 ${T.ShaderChunk.colorspace_pars_fragment}
 ${atmosphereDisplay}
 out vec4 outputColor;
+vec3 mapColor(vec3 color){
+  if(colorMapping==1)return AgXToneMapping(color);
+  if(colorMapping==2)return NeutralToneMapping(color);
+  return ACESFilmicToneMapping(color);
+}
 float perceptualLuma(vec3 radiance){
-  return sqrt(clamp(dot(ACESFilmicToneMapping(max(radiance,vec3(0.))),vec3(.2126,.7152,.0722)),0.,1.));
+  return sqrt(clamp(dot(mapColor(max(radiance,vec3(0.))),vec3(.2126,.7152,.0722)),0.,1.));
 }
 vec3 resolveEdge(vec2 uv,vec3 center){
   vec2 stepUV=1./renderSize;
@@ -46,7 +52,7 @@ void main(){
   vec3 linear=texelFetch(source,ivec2(gl_FragCoord.xy),0).rgb;
   if(useEdgeAA)linear=resolveEdge(uv,linear);
   linear=atmosphereColor(linear,uv);
-  outputColor=sRGBTransferOETF(vec4(ACESFilmicToneMapping(linear),1.));
+  outputColor=sRGBTransferOETF(vec4(mapColor(linear),1.));
 }
 `;
 
@@ -77,7 +83,7 @@ export class SpatialUpscaler{
     renderSize.copy(outputSize);
     this.postSettings=settings;
     this.spatial=scale>1;
-    if(!this.supported||(!this.spatial&&!settings.clouds&&!settings.fog&&!settings.bloom&&!settings.edgeAA)||outputSize.x<2||outputSize.y<2){
+    if(!this.supported||(!this.spatial&&!settings.clouds&&!settings.fog&&!settings.bloom&&!settings.edgeAA&&!settings.localSeaMist)||outputSize.x<2||outputSize.y<2){
       this.release();
       return;
     }
@@ -85,10 +91,11 @@ export class SpatialUpscaler{
     if(!this.input){
       this.input=target(T.HalfFloatType,true,T.LinearFilter);
       this.input.depthTexture=new T.DepthTexture(1,1,T.UnsignedIntType);
-      this.displayPass=pass(displayFragment,{source:{value:this.input.texture},toneMappingExposure:{value:1},
+      this.displayPass=pass(displayFragment,{source:{value:this.input.texture},toneMappingExposure:{value:1},colorMapping:{value:0},
         renderSize:{value:new T.Vector2()},sceneDepth:{value:null},clouds:{value:null},useEdgeAA:{value:false},
         bloomNear:{value:null},bloomMedium:{value:null},bloomFar:{value:null},
         useClouds:{value:false},useBloom:{value:false},useFog:{value:false},atPort:{value:false},
+        localSeaMist:{value:false},nightScene:{value:0},
         atmosphere:{value:1},...skyPanoramaUniforms(),
         inverseProjection:{value:new T.Matrix4()},cameraWorld:{value:new T.Matrix4()},sunDirection:{value:new T.Vector3()},
       });
@@ -127,7 +134,10 @@ export class SpatialUpscaler{
     if(!this.input)return;
     const {renderer,scene,camera,quad}=this;
     this.displayPass.uniforms.toneMappingExposure.value=renderer.toneMappingExposure;
+    this.displayPass.uniforms.colorMapping.value=renderer.toneMapping===T.AgXToneMapping?1:renderer.toneMapping===T.NeutralToneMapping?2:0;
     this.displayPass.uniforms.useEdgeAA.value=Boolean(this.postSettings.edgeAA);
+    this.displayPass.uniforms.localSeaMist.value=Boolean(this.postSettings.localSeaMist);
+    this.displayPass.uniforms.nightScene.value=sky?.nightScene?.value??0;
     if(sky?.skyPanorama){
       this.displayPass.uniforms.skyPanorama.value=sky.skyPanorama.value;
       this.displayPass.uniforms.skyPanoramaBlend.value=sky.skyPanoramaBlend.value;
@@ -166,8 +176,9 @@ export class SpatialUpscaler{
 }
 
 export function bindUpscaleSelect(select,upscaler,apply){
-  select.replaceChildren(...upscaleChoices.map(([value,label])=>new Option(label,value)));
-  select.value=loadPreferences().upscale;
+  select.replaceChildren(...upscaleChoices.filter(([value])=>value!=='nativeAA').map(([value,label])=>new Option(label,value)));
+  const {upscale}=loadPreferences();
+  select.value=upscale==='nativeAA'?'off':upscale;
   const refresh=()=>{
     apply(select.value);
     select.disabled=!upscaler.supported;

@@ -245,10 +245,11 @@ void main(){
   vec3 normalDx=dFdx(n),normalDy=dFdy(n);
   float glintVariance=min(.015,.15*(dot(normalDx,normalDx)+dot(normalDy,normalDy)));
   float fresnel=pow(1.-max(dot(eye,n),0.),3.);
-  vec3 color=mix(vec3(.023,.143,.159),vec3(.32,.49,.49),fresnel*.82);
+  vec3 color=mix(waterTint,vec3(.32,.49,.49),fresnel*.82);
   if(trialGrade>.5||nightScene>.5){
     vec3 ray=reflect(-eye,n);
     color=trialWaterColor(ray,light,.022+.88*pow(1.-max(dot(eye,n),0.),4.),glintVariance);
+    color=mix(color,waterTint*mix(1.,.25,nightScene),(.72-.6*fresnel)*mix(1.,.72,nightScene));
   }else{
     color+=vec3(1.,.82,.48)*filteredSunGlint(dot(reflect(-light,n),eye),190.,glintVariance)*2.5;
     if(detail>.5){${oceanDetail}}
@@ -260,7 +261,7 @@ void main(){
     }
   }
   if((optical>.5||refraction>.5) && dist<95.){
-    vec3 tint=nightScene>.5?vec3(.004,.013,.025):vec3(.009,.092,.106);
+    vec3 tint=nightScene>.5?waterTint*.25:waterTint;
     vec3 enhanced=opticalWater(vWorld,n,eye,light,tint,detail>.5||atmosphere>.5);
     float sun=max(0.,dot(reflect(-light,n),eye));
     if(trialGrade>.5||nightScene>.5)enhanced+=trialWaterGlint(sun,glintVariance);
