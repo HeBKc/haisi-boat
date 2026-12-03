@@ -2,6 +2,7 @@ import {TerrainScene} from './terrain-scene.js';
 import {buildDock} from './dock-scene.js';
 import * as T from 'three';
 import {verifyTemporalEngine} from './graphics-capabilities.js';
+import {GraphicsCheckTimeout,selectTrialGraphics,waitForWebGLFrame,withGraphicsDeadline} from './trial-graphics.js';
 import {createWebGLRenderer} from './webgl-startup.js';
 import {addSeaBeacon,updateSeaBeacons} from './sea-beacons.js';
 import {updateBoatLights} from './boat-lights.js';
@@ -240,7 +241,7 @@ gl_FragColor=vec4(c,1.);
   this.events.transform?.(this.selection,node);
   this.events.transformEnd?.();
  }
- setTrial(trial){this.trial=trial;this.terrain.setTrial(trial);this.syncBuildSite();this.setQuality(this.qualitySettings);this.water.reset(trial);if(this.timberPreview)this.timberPreview.visible=!trial;this.gizmo.detach();if(this.connectionGroup)this.connectionGroup.visible=!trial;this.handleGroup.visible=false;this.outline.visible=false;this.dock.visible=!trial;this.cancelPlace();if(trial){this.boat.position.set(...trial.position);this.boat.quaternion.set(...trial.quaternion);}this.lastTrialPos=trial?[...trial.position]:[0,2.2,0];this.floodTick=0;if(!trial){this.boat.position.set(0,2.2,0);this.boat.rotation.set(0,0,0,'YZX');this.sun.position.copy(this.lightOffset);this.sun.target.position.set(0,0,0);this.setDesign(this.design);this.setShape(this.shapeMode);while(this.damageGroup.children.length)disposeGroup(this.damageGroup.children[0],this.shared);}this.cameraView('perspective');}
+ setTrial(trial,settings=this.qualitySettings){this.trial=trial;this.terrain.setTrial(trial);this.syncBuildSite();this.setQuality(settings);this.water.reset(trial);if(this.timberPreview)this.timberPreview.visible=!trial;this.gizmo.detach();if(this.connectionGroup)this.connectionGroup.visible=!trial;this.handleGroup.visible=false;this.outline.visible=false;this.dock.visible=!trial;this.cancelPlace();if(trial){this.boat.position.set(...trial.position);this.boat.quaternion.set(...trial.quaternion);}this.lastTrialPos=trial?[...trial.position]:[0,2.2,0];this.floodTick=0;if(!trial){this.boat.position.set(0,2.2,0);this.boat.rotation.set(0,0,0,'YZX');this.sun.position.copy(this.lightOffset);this.sun.target.position.set(0,0,0);this.setDesign(this.design);this.setShape(this.shapeMode);while(this.damageGroup.children.length)disposeGroup(this.damageGroup.children[0],this.shared);}this.cameraView('perspective');}
  updateTrialVisual(){const s=this.trial;if(!s)return;const prev=new T.Vector3(...this.lastTrialPos),pos=new T.Vector3(...s.position),delta=pos.clone().sub(prev);this.boat.position.copy(pos);this.boat.quaternion.set(...s.quaternion);if(this.follow){this.controls.target.add(delta);this.camera.position.add(delta);}this.lastTrialPos=[...s.position];this.sun.position.copy(pos).add(this.lightOffset);this.sun.target.position.copy(pos);this.cgMarker.position.set(...(s.cg||s.stats.cg));
   if(++this.floodTick%12===1){
    while(this.damageGroup.children.length)disposeGroup(this.damageGroup.children[0],this.shared);for(const h of s.holes){const ring=mesh(new T.SphereGeometry(.17,10,8),new T.MeshBasicMaterial({color:'#ff7353'}),this.damageGroup,h.local);ring.scale.set(1,1,.4);}
@@ -262,8 +263,124 @@ gl_FragColor=vec4(c,1.);
   this.host.dispatchEvent(new Event('haisi-render-capabilities',{bubbles:true}));
   console.warn(`WebGPU temporal sea trial (${engine}) unavailable`,error);
  }
+ canUseTemporalTrial(){
+  return this.temporalTrialEnabled&&this.trial&&!this.temporalComparison&&!this.cutaway&&!this.xray;
+ }
+ async createTemporalTrial(engine){
+  if(!navigator.gpu||this.unavailableTemporalEngines?.has(engine)||!await verifyTemporalEngine(engine))
+   throw Error('当前设备无法运行所选 WebGPU 时域算法');
+  const {TemporalTrial}=await import('./temporal-trial.js');
+  const next=await TemporalTrial.create(this,engine);
+  try{
+   next.resize(this.graphics.upscaleRatio);
+   await next.start();
+   return next;
+  }catch(error){next.dispose();throw error;}
+ }
+ useTemporalTrial(next){
+  this.temporalTrial=next;
+  next.renderer.backend.device.lost.then(info=>{
+   if(this.temporalTrial!==next)return;
+   this.temporalTrial=null;
+   next.dispose();
+   this.recordTemporalFailure(next.engine,info.message);
+  });
+ }
+ releaseTemporalTrial(){
+  const previous=this.temporalTrial;
+  this.temporalTrial=null;
+  previous?.dispose();
+ }
+ async prepareTrialGraphics(trial,settings,onFallback,signal){
+  this.checkingTrialGraphics=true;
+  try{
+   this.temporalTrial?.hide();
+   return await selectTrialGraphics(settings,this.mobileGraphics,async(candidate,graphics)=>{
+    signal.throwIfAborted();
+    let probingTemporal=false;
+    try{
+     if(this.trial!==trial)this.setTrial(trial,candidate);
+     else this.setQuality(candidate);
+     if(this.canUseTemporalTrial()){
+      probingTemporal=true;
+      await this.checkTemporalFrames(candidate.temporalEngine,signal);
+     }else{
+      this.releaseTemporalTrial();
+      await this.checkWebGLFrames(signal);
+     }
+     signal.throwIfAborted();
+     this.temporalTrial?.show();
+     return null;
+    }catch(error){
+     signal.throwIfAborted();
+     if(probingTemporal)this.releaseTemporalTrial();
+     if(error instanceof GraphicsCheckTimeout)return '画面渲染过慢';
+     console.warn('试航画质检测失败',graphics.level,error);
+     return probingTemporal?'所选 WebGPU 时域画质不可用':'所选 WebGL 画质不可用';
+    }
+   },onFallback);
+  }finally{
+   this.checkingTrialGraphics=false;
+  }
+ }
+ async checkTemporalFrames(engine,signal){
+  if(this.temporalTrial?.engine!==engine){
+   this.releaseTemporalTrial();
+   const pending=this.createTemporalTrial(engine);
+   let next;
+   try{next=await withGraphicsDeadline(pending,4000);}
+   catch(error){if(error instanceof GraphicsCheckTimeout)pending.then(renderer=>renderer.dispose(),()=>{});throw error;}
+   this.useTemporalTrial(next);
+  }
+  const temporal=this.temporalTrial;
+  await this.sampleTrialFrames(async(warmup)=>{
+   this.updateRenderScene();
+   temporal.render(this.graphics.upscaleRatio,performance.now(),false);
+   await withGraphicsDeadline(temporal.framePending,warmup?3000:700);
+   if(temporal.failed||temporal.disposed)throw temporal.failed||Error('WebGPU 设备已断开');
+  },signal);
+ }
+ async checkWebGLFrames(signal){
+  const gl=this.renderer.getContext(),debug=this.renderer.debug;
+  const previous=debug.onShaderError;
+  let shaderError;
+  debug.onShaderError=(context,program,vertex,fragment)=>{
+   shaderError=Error(context.getProgramInfoLog(program)||'WebGL 着色器编译失败');
+   previous?.(context,program,vertex,fragment);
+  };
+  try{
+   await this.sampleTrialFrames(async()=>{
+    if(gl.isContextLost())throw Error('WebGL 上下文已丢失');
+    this.updateRenderScene();
+    this.renderWebGL();
+    await waitForWebGLFrame(gl);
+    const error=gl.getError(),graphics=this.graphics;
+    if(shaderError)throw shaderError;
+    if(error!==gl.NO_ERROR)throw Error('WebGL 绘制错误 '+error);
+    if(!this.upscaler.supported&&(graphics.upscaleRatio>1||graphics.clouds||graphics.fog||
+      graphics.bloom||graphics.edgeAA||graphics.localSeaMist))throw Error('浮点后处理不可用');
+   },signal);
+  }finally{
+   debug.onShaderError=previous;
+   this.renderer.setRenderTarget(null);
+  }
+ }
+ async sampleTrialFrames(draw,signal){
+  signal.throwIfAborted();
+  // Shader compilation and initial texture uploads are paid once per candidate.
+  await draw(true);
+  // Allow roughly 25 FPS on the higher presets and 20 FPS on the lightest one.
+  const budget=this.graphics.level==='low'?50:40;
+  let slow=0;
+  for(let i=0;i<3;i++){
+   signal.throwIfAborted();
+   const start=performance.now();
+   await draw(false);
+   if(performance.now()-start>budget&&++slow===2)throw new GraphicsCheckTimeout('试航帧耗时超过预算');
+  }
+ }
  tryTemporalTrial(timestamp){
-  if(!this.temporalTrialEnabled||!this.trial||this.temporalComparison||this.cutaway||this.xray){
+  if(!this.canUseTemporalTrial()){
    this.temporalTrial?.hide();
    return false;
   }
@@ -271,9 +388,7 @@ gl_FragColor=vec4(c,1.);
   const engine=this.unavailableTemporalEngines?.has(requested)?'pmndrs':requested;
   if(engine==='pmndrs'&&this.graphics.upscaleRatio===1){this.temporalTrial?.hide();return false;}
   if(this.temporalTrial&&this.temporalTrial.engine!==engine){
-   const previous=this.temporalTrial;
-   this.temporalTrial=null;
-   previous.dispose();
+   this.releaseTemporalTrial();
    this.host.dispatchEvent(new Event('haisi-render-capabilities',{bubbles:true}));
   }
   if(this.temporalTrial){
@@ -286,23 +401,10 @@ gl_FragColor=vec4(c,1.);
     this.recordTemporalFailure(engine,error);
    }
   }else if(!this.temporalTrialPending&&!this.unavailableTemporalEngines?.has(engine)&&navigator.gpu){
-   this.temporalTrialPending=verifyTemporalEngine(engine).then(async verified=>{
-    if(!verified)throw Error('FidelityFX GPU frame check failed');
-    if(!this.temporalTrialEnabled||!this.trial||this.qualitySettings.temporalEngine!==requested)return;
-    const {TemporalTrial}=await import('./temporal-trial.js');
-    const next=await TemporalTrial.create(this,engine);
-    try{
-     next.resize(this.graphics.upscaleRatio);
-     await next.start();
-     if(!this.temporalTrialEnabled||!this.trial||this.qualitySettings.temporalEngine!==requested){next.dispose();return;}
-     this.temporalTrial=next;
-     next.renderer.backend.device.lost.then(info=>{
-      if(this.temporalTrial!==next)return;
-      this.temporalTrial=null;
-      next.dispose();
-      this.recordTemporalFailure(engine,info.message);
-     });
-    }catch(error){next.dispose();throw error;}
+   const trial=this.trial;
+   this.temporalTrialPending=this.createTemporalTrial(engine).then(next=>{
+    if(!this.canUseTemporalTrial()||this.checkingTrialGraphics||this.trial!==trial||this.qualitySettings.temporalEngine!==requested){next.dispose();return;}
+    this.useTemporalTrial(next);
    }).catch(error=>this.recordTemporalFailure(engine,error)).finally(()=>{this.temporalTrialPending=null;});
   }
   return false;
@@ -330,12 +432,16 @@ gl_FragColor=vec4(c,1.);
  animate(timestamp=performance.now()){
   requestAnimationFrame(next=>this.animate(next));
   const dt=Math.min(this.clock.getDelta(),.1);
-  if(this.draftViewOpen)return;
+  if(this.draftViewOpen||this.checkingTrialGraphics)return;
   this.elapsed=(this.elapsed||0)+dt;
   this.events.frame?.(dt);
   const next=nextRenderTime(timestamp,this.renderAt,this.graphics.fps);
   if(next===null)return;
   this.renderAt=next;
+  this.updateRenderScene();
+  if(!this.tryTemporalTrial(timestamp))this.renderWebGL();
+ }
+ updateRenderScene(){
   if(this.buildSite?.root.visible)this.buildSite.update(this.elapsed);
   this.updateTrialVisual();
   this.cgMarker.visible=this.showCG;
@@ -346,7 +452,8 @@ gl_FragColor=vec4(c,1.);
   this.sky.position.copy(this.camera.position);
   if(this.outline.visible&&this.selection?.kind==='part')this.outline.setFromObject(this.partNodes.get(this.selection.id));
   this.terrain.update(this.trial?new T.Vector3(...this.trial.position):new T.Vector3(),this.graphics);
-  if(this.tryTemporalTrial(timestamp))return;
+ }
+ renderWebGL(){
   this.water.update(this.trial,this.elapsed);
   this.water.updateSpray(this.trial,this.elapsed);
   this.water.render(this.upscaler.input??null,this.renderSize);

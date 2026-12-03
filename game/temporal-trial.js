@@ -131,6 +131,12 @@ export class TemporalTrial{
     this.notifyRendererChange();
   }
 
+  show(){
+    if(!this.canvas.hidden)return;
+    this.canvas.hidden=false;
+    this.notifyRendererChange();
+  }
+
   notifyRendererChange(){
     this.world.host.dispatchEvent(new Event('haisi-render-capabilities',{bubbles:true}));
   }
@@ -396,7 +402,7 @@ export class TemporalTrial{
     normal.needsUpdate=true;
   }
 
-  render(ratio,now){
+  render(ratio,now,present=true){
     if(this.failed)throw this.failed;
     if(this.framePending){
       // While the canvas is hidden, WebGL is already drawing. Allow shader
@@ -466,7 +472,7 @@ export class TemporalTrial{
       world.water.shared.lightDirection.value);
     const {time,environment}=trial;
     const x=Math.floor(world.boat.position.x/16)*16,z=Math.floor(world.boat.position.z/16)*16;
-    if(this.time!==time||this.environment!==environment||ocean.position.x!==x||ocean.position.z!==z||this.paused!==trial.paused){
+    if(!present||this.time!==time||this.environment!==environment||ocean.position.x!==x||ocean.position.z!==z||this.paused!==trial.paused){
       const sample=environment.oceanModel==='spectrum'?spectralSampler(environment,time):(x,z)=>wave(x,z,time,environment);
       const vertices=ocean.geometry.attributes.position;
       const previous=ocean.geometry.attributes.previousHeight;
@@ -508,10 +514,7 @@ export class TemporalTrial{
       this.framePending=Promise.all([...checks,device.queue.onSubmittedWorkDone()]).then(results=>{
         const error=results.find(Boolean);
         if(error)throw error;
-        if(warming&&submitted&&!this.disposed&&!this.failed&&this.trial===trial){
-          this.canvas.hidden=false;
-          this.notifyRendererChange();
-        }
+        if(present&&warming&&submitted&&!this.disposed&&!this.failed&&this.trial===trial)this.show();
       }).catch(error=>{this.failed=error;}).finally(()=>{this.framePending=null;});
     }
     return !warming;
