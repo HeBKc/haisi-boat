@@ -22,6 +22,8 @@ export function waterMaterial(){
   const waveEnergy=uniform(0),waterFx=uniform(0),speed=uniform(0);
   const lightDirection=uniform(new T.Vector3(0,1,0)),night=uniform(0);
   const lamp=uniform(new T.Vector4());
+  const waterTint=uniform(new T.Vector3(...seaLook.deep));
+  const absorption=uniform(new T.Vector3(.76,.31,.22)),transmission=uniform(.9);
   const emptyReflection=new T.DataTexture(new Uint8Array(4),1,1);
   emptyReflection.needsUpdate=true;
   const reflection={enabled:uniform(false),map:texture(emptyReflection),transform:uniform(new T.Matrix4()),emptyReflection};
@@ -101,7 +103,7 @@ export function waterMaterial(){
     const fresnel=eye.dot(normal).clamp(0,1).oneMinus().pow(4).mul(.88).add(.022);
     const skyRay=reflect(eye.negate(),normal).toVar();
     const sky=seaSky(skyRay,lightDirection,night).toVar();
-    const deep=mix(vec3(...seaLook.deep),vec3(...seaLook.nightWater),night).toVar();
+    const deep=waterTint.mul(mix(1,.25,night)).toVar();
     const clip=reflection.transform.mul(world);
     const screen=clip.xy.div(clip.w).mul(vec2(.5,-.5)).add(.5).toVar();
     If(reflection.enabled,()=>{
@@ -110,7 +112,7 @@ export function waterMaterial(){
     });
     If(refraction.enabled,()=>{
       const hit=refraction.map.sample(screen).level(0).toVar();
-      deep.assign(deep.mul(hit.a.oneMinus()).add(hit.rgb));
+      deep.assign(mix(deep,deep.mul(hit.a.oneMinus()).add(hit.rgb),transmission));
     });
     const sun=skyRay.dot(lightDirection).clamp(0,1);
     const dx=dFdx(normal).toVar(),dy=dFdy(normal).toVar();
@@ -123,12 +125,12 @@ export function waterMaterial(){
     const lampDistance=lampRay.length().max(.12).toVar();
     const lampGlint=skyRay.dot(lampRay.div(lampDistance)).max(0).pow(40)
       .mul(lamp.w).mul(smoothstep(2,13,lampDistance).oneMinus()).div(lampDistance.add(1));
-    const waterTint=mix(deep,sky,fresnel)
+    const radiance=mix(deep,sky,fresnel)
       .add(mix(vec3(...seaLook.glint).mul(glint),vec3(...seaLook.moon).mul(moonGlint),night))
       .add(vec3(1,.46,.16).mul(lampGlint));
-    return mix(waterTint,mix(vec3(.52,.65,.61),vec3(.06,.09,.13),night),foam);
+    return mix(radiance,mix(vec3(.52,.65,.61),vec3(.06,.09,.13),night),foam);
   })();
-  return {water,hull,field,floats,waveEnergy,waterFx,speed,lightDirection,night,lamp,reflection,refraction,hullDistance,fieldValue};
+  return {water,hull,field,floats,waveEnergy,waterFx,speed,lightDirection,night,lamp,waterTint,absorption,transmission,reflection,refraction,hullDistance,fieldValue};
 }
 
 export function liquidUniforms(){

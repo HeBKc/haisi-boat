@@ -1,11 +1,11 @@
 import * as T from '../vendor/webgpu/three.webgpu.js';
-import {Discard,Fn,If,positionGeometry,positionWorld,vec3,vec4} from '../vendor/webgpu/three.tsl.js';
+import {Discard,Fn,If,positionGeometry,positionWorld,uniform,vec3,vec4} from '../vendor/webgpu/three.tsl.js';
 import {UpscalePass} from '../vendor/webgpu/pmndrs-upscaler.js';
 import {significantWaveHeight,spectralSampler} from './spectral-ocean.js';
 import {wave} from './water-waves.js';
 import {oceanAxis,liquidBoundary} from './water-geometry.js';
 import {waterMaterial,liquidUniforms,TemporalSpray} from './temporal-water.js';
-import {createTrialSky} from './temporal-look.js';
+import {createTrialSky,trialSeaFog} from './temporal-look.js';
 import {TemporalReflections} from './temporal-reflections.js';
 
 const oceanSegments={low:96,standard:104,high:120,ultra:152};
@@ -70,11 +70,20 @@ export class TemporalTrial{
     this.fill=new T.DirectionalLight();
     this.scene.add(this.ambient,this.sun,this.sun.target,this.fill);
     this.lamps=[];
+    this.beacons=world.seaBeacons.map(()=>{
+      const light=new T.SpotLight();
+      light.visible=false;
+      this.scene.add(light,light.target);
+      return light;
+    });
 
     this.boundaries=waterMaterial();
     this.ocean=new T.Mesh(this.oceanPatch(),this.boundaries.water);
     this.ocean.frustumCulled=false;
-    this.sky=createTrialSky(this.boundaries.lightDirection,this.boundaries.night);
+    this.mist=uniform(0);
+    this.shafts=uniform(0);
+    this.localFog=trialSeaFog(this.boundaries.lightDirection,this.boundaries.night,this.mist,this.shafts);
+    this.sky=createTrialSky(this.boundaries.lightDirection,this.boundaries.night,this.shafts);
     this.scene.add(this.ocean,this.sky);
     this.spray=new TemporalSpray(renderer,this.scene,world.water.spray);
   }
@@ -111,9 +120,19 @@ export class TemporalTrial{
 
   hide(){
     if(this.canvas.hidden&&!this.trial)return;
-    this.canvas.hidden=true;
+    this.showWebGL();
     this.updateReflections(false);
     this.reset();
+  }
+
+  showWebGL(){
+    if(this.canvas.hidden)return;
+    this.canvas.hidden=true;
+    this.notifyRendererChange();
+  }
+
+  notifyRendererChange(){
+    this.world.host.dispatchEvent(new Event('haisi-render-capabilities',{bubbles:true}));
   }
 
   dispose(){
@@ -145,18 +164,27 @@ export class TemporalTrial{
     if(width===this.width&&height===this.height&&ratio===this.ratio)return;
     // Resizing clears the swap chain. Keep WebGL on screen until the new
     // resolution has a validated frame.
-    this.canvas.hidden=true;
+    this.showWebGL();
     this.width=width;this.height=height;this.ratio=ratio;
     this.renderer.setSize(width,height,false);
     this.pass.configure({displayWidth:width,displayHeight:height,ratio});
   }
 
   material(source){
-    if(this.materials.has(source))return this.materials.get(source);
+    if(this.materials.has(source)){
+      const copy=this.materials.get(source);
+      if(copy.userData.sourceVersion!==source.version){
+        copy.copy(source);
+        copy.userData.sourceVersion=source.version;
+        copy.needsUpdate=true;
+      }
+      return copy;
+    }
     const copy=source.clone();
     // The WebGL renderer adds shader chunks to its materials. The cloned base
     // material retains authored colors and maps without those WebGL callbacks.
     this.materials.set(source,copy);
+    copy.userData.sourceVersion=source.version;
     return copy;
   }
 
@@ -188,7 +216,7 @@ export class TemporalTrial{
         mesh.matrix.copy(node.matrixWorld);
         mesh.matrixWorldNeedsUpdate=true;
         if(node.isInstancedMesh)mesh.count=node.count;
-        const shadows=world.graphics.level==='ultra'&&world.graphics.shadows>0;
+        const shadows=world.graphics.shadows>0&&(world.graphics.level==='ultra'||settings.shadow!=='auto');
         mesh.castShadow=shadows&&node.castShadow;
         mesh.receiveShadow=shadows&&node.receiveShadow;
         mesh.renderOrder=node.renderOrder;
@@ -216,6 +244,21 @@ export class TemporalTrial{
     }
   }
 
+  syncBeacons(){
+    for(const [index,{light:source}] of this.world.seaBeacons.entries()){
+      const light=this.beacons[index];
+      light.visible=source.visible;
+      if(!source.visible)continue;
+      source.getWorldPosition(light.position);
+      source.target.getWorldPosition(light.target.position);
+      light.color.copy(source.color);
+      light.intensity=source.intensity;
+      light.distance=source.distance;
+      light.angle=source.angle;
+      light.penumbra=source.penumbra;
+    }
+  }
+
   syncWater(trial){
     const view=this.world.water;
     view.updateInterior(trial);
@@ -224,6 +267,9 @@ export class TemporalTrial{
     const {uniforms:u,shared}=view;
     lightDirection.value.copy(shared.lightDirection.value);
     this.boundaries.night.value=shared.nightScene.value;
+    this.boundaries.waterTint.value.copy(shared.waterTint.value);
+    this.boundaries.absorption.value.copy(shared.waterAbsorption.value);
+    this.boundaries.transmission.value=shared.waterTransmission.value;
     this.boundaries.lamp.value.copy(shared.waterLamp.value);
     hull.count.value=shared.hullCount.value;
     hull.length.value=shared.hullLength.value;
@@ -313,23 +359,22 @@ export class TemporalTrial{
 
   updateReflections(active=true){
     const graphics=this.world.graphics;
-    const reflected=active&&(graphics.temporalHigh||graphics.optics);
+    const reflected=active&&(graphics.optics||graphics.temporalHigh&&this.world.qualitySettings.lighting==='auto');
     const refracted=active&&(graphics.refraction||graphics.temporalHigh&&this.world.qualitySettings.refraction==='auto');
-    const fog=active&&(graphics.temporalHigh||graphics.level==='ultra');
+    const fog=active&&(graphics.temporalHigh||graphics.level==='ultra'||graphics.localSeaMist);
     const {reflection,refraction}=this.boundaries;
     if(reflected===reflection.enabled.value&&refracted===refraction.enabled.value&&fog===Boolean(this.scene.fogNode))return;
-    if(reflected||refracted||fog){
+    if(reflected||refracted){
       this.reflections??=new TemporalReflections(this);
       reflection.map.value=reflected?this.reflections.result.texture:reflection.emptyReflection;
       refraction.map.value=refracted?this.reflections.transmitted.texture:reflection.emptyReflection;
-      this.scene.fogNode=fog?this.reflections.fog:null;
     }else{
       reflection.map.value=reflection.emptyReflection;
       refraction.map.value=reflection.emptyReflection;
-      this.scene.fogNode=null;
-      this.reflections.dispose();
+      this.reflections?.dispose();
       this.reflections=null;
     }
+    this.scene.fogNode=fog?this.localFog:null;
     reflection.enabled.value=reflected;
     refraction.enabled.value=refracted;
     this.pass.upscaler.resetHistory();
@@ -361,9 +406,13 @@ export class TemporalTrial{
     }
     this.resize(ratio);
     const {world,camera,ambient,sun,fill,ocean}=this;
-    const trial=world.trial;
+    const trial=world.trial,settings=world.qualitySettings;
+    if(this.settings!==settings){
+      this.settings=settings;
+      this.showWebGL();
+    }
     if(this.oceanSegments!==oceanSegments[world.graphics.level]){
-      this.canvas.hidden=true;
+      this.showWebGL();
       this.updateReflections(false);
       ocean.geometry.dispose();
       ocean.geometry=this.oceanPatch();
@@ -376,6 +425,9 @@ export class TemporalTrial{
     this.night=world.night;
     this.trial=trial;
     this.renderer.toneMappingExposure=world.renderer.toneMappingExposure;
+    this.renderer.toneMapping=world.renderer.toneMapping;
+    this.scene.environment=world.scene.environment;
+    this.scene.environmentIntensity=world.scene.environmentIntensity;
     this.scene.fog.color.copy((world.scene.fog??world.openWaterFog).color);
     camera.position.copy(world.camera.position);
     camera.quaternion.copy(world.camera.quaternion);
@@ -389,11 +441,15 @@ export class TemporalTrial{
     }
     ambient.groundColor.copy(world.ambient.groundColor);
     sun.target.position.copy(world.sun.target.position);
-    const shadows=world.graphics.level==='ultra'&&world.graphics.shadows>0;
+    const shadows=world.graphics.shadows>0&&(world.graphics.level==='ultra'||settings.shadow!=='auto');
     this.renderer.shadowMap.enabled=sun.castShadow=shadows;
     if(shadows){
       const size=Math.min(world.graphics.shadows,2048);
-      sun.shadow.mapSize.set(size,size);
+      if(size!==sun.shadow.mapSize.x){
+        sun.shadow.map?.dispose();
+        sun.shadow.map=null;
+        sun.shadow.mapSize.set(size,size);
+      }
       const {left,right,bottom,top,near,far}=world.sun.shadow.camera;
       Object.assign(sun.shadow.camera,{left,right,bottom,top,near,far});
       sun.shadow.camera.updateProjectionMatrix();
@@ -401,6 +457,9 @@ export class TemporalTrial{
       sun.shadow.normalBias=world.sun.shadow.normalBias;
     }
     this.syncLamps();
+    this.syncBeacons();
+    this.mist.value=Number(world.graphics.localSeaMist);
+    this.shafts.value=Number(world.graphics.shafts);
     this.syncMeshes();
     this.syncWater(trial);
     world.water.spray.update(trial,world.elapsed,trial.environment,world.water.uniforms.waveOffset.value,
@@ -449,7 +508,10 @@ export class TemporalTrial{
       this.framePending=Promise.all([...checks,device.queue.onSubmittedWorkDone()]).then(results=>{
         const error=results.find(Boolean);
         if(error)throw error;
-        if(submitted&&!this.disposed&&!this.failed&&this.trial===trial)this.canvas.hidden=false;
+        if(warming&&submitted&&!this.disposed&&!this.failed&&this.trial===trial){
+          this.canvas.hidden=false;
+          this.notifyRendererChange();
+        }
       }).catch(error=>{this.failed=error;}).finally(()=>{this.framePending=null;});
     }
     return !warming;

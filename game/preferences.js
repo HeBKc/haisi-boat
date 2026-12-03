@@ -14,6 +14,7 @@ export const waterPresets = Object.freeze({
 
 export const upscaleModes=Object.freeze({
   off:{label:'关闭',ratio:1},ultraQuality:{label:'极限质量',ratio:1.3},
+  nativeAA:{label:'原生时域抗锯齿',ratio:1},
   quality:{label:'质量',ratio:1.5},balanced:{label:'平衡',ratio:1.7},performance:{label:'性能',ratio:2},
 });
 export const upscaleChoices=Object.entries(upscaleModes).map(([key,{label,ratio}])=>
@@ -26,6 +27,7 @@ export const defaultPreferences = Object.freeze({
   ambientOcclusion: 'auto', globalIllumination:'auto', giStrength:1, materialDetail: 'auto',
   refraction:'auto', timeOfDay:'day', nightInterface:false, boatLights:true,
   edgeAA:'auto', waterCaustics:'auto', softReflections:'auto',
+  colorGrade:'agx', waterClarity:'coastal', seaMist:'auto',
   physicsHz: 60, maxSteps: 24, speed: 1, waterModel: 'standard', oceanModel: 'classic',
   seaFetch: 12000, seaDepth: 100, waterEffects: 'auto',
 });
@@ -33,7 +35,7 @@ export const defaultPreferences = Object.freeze({
 const key = 'haisi-settings-v1';
 const presetOverrides=['scale','fps','shadow','effects','waterEffects','upscale','temporalTrial','temporalEngine','temporalHigh',
   'lighting','refraction','sky','shafts','skyPanorama','volumetricClouds','volumetricFog','bloom',
-  'ambientOcclusion','globalIllumination','giStrength','materialDetail','edgeAA','waterCaustics','softReflections'];
+  'ambientOcclusion','globalIllumination','giStrength','materialDetail','edgeAA','waterCaustics','softReflections','colorGrade','waterClarity','seaMist'];
 
 export function applyGraphicsPreset(settings,graphics){
   return normalizePreferences({...settings,...Object.fromEntries(presetOverrides.map(name=>[name,defaultPreferences[name]])),graphics});
@@ -50,6 +52,7 @@ export function normalizePreferences(input = {}) {
     lighting: ['auto','standard','optical'], sky: ['auto','basic','atmosphere'],
     refraction:['auto','off','on'],timeOfDay:['day','night-sea','night'],
     edgeAA:['auto','off','on'],waterCaustics:['auto','off','on'],softReflections:['auto','off','on'],
+    colorGrade:['agx','neutral','aces'],waterClarity:['coastal','clear','deep'],seaMist:['auto','off','on'],
     globalIllumination:['auto','off','standard','high','cinematic'],giStrength:[.5,1,1.5,2],
     shafts: ['auto','off','on'], sun: ['golden','morning','day','noon'],
     skyPanorama:['auto','off','on'],volumetricClouds:['auto','off','standard','high'],
@@ -109,6 +112,7 @@ export function effectiveGraphics(settings, mobile) {
   return {
     ...preset,
     level,
+    seaMist:settings.seaMist==='on'||(settings.seaMist!=='off'&&rich),
     water,
     scale: settings.scale || preset.scale,
     upscaleRatio:upscaleModes[settings.upscale]?.ratio??1,
@@ -122,7 +126,7 @@ export function effectiveGraphics(settings, mobile) {
     waterCaustics:refraction&&(settings.waterCaustics==='on'||(settings.waterCaustics!=='off'&&ultra&&settings.effects)),
     softReflections:optics&&(settings.softReflections==='on'||(settings.softReflections!=='off'&&ultra&&settings.effects)),
     atmosphere: settings.sky === 'atmosphere' || (settings.sky === 'auto' && preset.shadows >= 2048),
-    shafts: settings.shafts === 'on' || (settings.shafts === 'auto' && preset.shadows >= 2048 && settings.effects && !mobile),
+    shafts: settings.shafts === 'on' || (settings.shafts === 'auto' && rich && (!mobile || ultra)),
     panorama:settings.skyPanorama==='on'||(settings.skyPanorama==='auto'&&rich),
     clouds:settings.volumetricClouds==='high'?2:settings.volumetricClouds==='standard'?1:
       settings.volumetricClouds==='auto'&&rich&&(!mobile||ultra)?(ultra?2:1):0,

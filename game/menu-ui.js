@@ -1,6 +1,6 @@
 import { lessons, lessonProgress } from './lessons.js';
 import { applyGraphicsPreset, defaultPreferences, normalizePreferences, upscaleChoices } from './preferences.js';
-import { probeTemporalGraphics } from './graphics-capabilities.js';
+import { probeTemporalGraphics, verifyTemporalEngine } from './graphics-capabilities.js';
 import {modules} from './module-catalog.js';
 import {trialDepths} from './trial-setup.js';
 
@@ -21,7 +21,11 @@ export function installGameMenu(api) {
   button.onclick = () => open();
   let tab = 'home';
   let available;
-  const temporalCapabilities=probeTemporalGraphics().then(result=>{available=result;});
+  let temporalCapabilities;
+  const pending=new Set();
+  document.addEventListener('haisi-render-capabilities',()=>{
+    menu.querySelector('form')?.dispatchEvent(new Event('haisi-capabilities'));
+  });
 
   function settingsContent() {
     return `<form class="game-settings">
@@ -29,7 +33,7 @@ export function installGameMenu(api) {
         ${field('waterEffects','水面特效',[['auto','跟随画质'],['low','流畅 · 轻量波纹'],['standard','标准 · 水线泡沫'],['high','高 · 多尺度波纹与飞沫'],['ultra','极致 · 精细波纹与飞沫']])}
         ${field('graphics','画质预设',[['auto','自动'],['low','流畅'],['standard','标准'],['high','高'],['ultra','极致']])}
         <button type="button" data-reapply-preset>重新应用所选预设</button>
-        <p>应用预设会覆盖手动调整的画质参数。</p>
+        <p>画质即时应用。切换时域算法或档位时会短暂准备画面，无须重启。应用预设会覆盖手动画质设置。</p>
         ${field('scale','输出分辨率',[['0','跟随画质'],['0.75','75%'],['1','100%'],['1.25','125%'],['1.65','165%'],['2','200%']])}
         ${field('upscale','超分辨率档位',upscaleChoices)}
         <p data-upscale-help>百分比为三维场景相对输出的单边渲染比例。菜单文字保持原有清晰度。</p>
@@ -40,6 +44,7 @@ export function installGameMenu(api) {
         <p data-temporal-help>自由海试支持三种时域算法，沿用上方档位。其他场景、剖面和教学对照使用 WebGL。</p>
         ${field('fps','渲染帧率上限',[['0','跟随预设'],['30','30 帧'],['60','60 帧'],['120','120 帧']])}
         <details class="setting-details"><summary>光照与材质</summary>
+        ${field('colorGrade','色调映射',[['agx','AgX · 柔和高光'],['neutral','PBR Neutral · 保留色相'],['aces','ACES · 电影对比']])}
         ${field('shadow','阴影',[['auto','跟随预设'],['off','关闭'],['low','1024'],['high','2048']])}
         ${field('ambientOcclusion','环境光遮蔽（SSAO）',[['auto','跟随预设'],['off','关闭'],['standard','标准'],['high','精细']])}
         ${field('globalIllumination','全局光照（WebGL）',[['auto','跟随画质'],['off','关闭'],['standard','标准'],['high','精细'],['cinematic','极致']])}
@@ -48,6 +53,8 @@ export function installGameMenu(api) {
         <p>SSAO 加深结构相接处的环境阴影。视差在近距离改变木纹的可见深度。</p>
         ${field('lighting','水面光线渲染',[['auto','跟随预设'],['standard','标准'],['optical','屏幕空间追踪']])}
         ${field('refraction','水下折射',[['auto','跟随预设'],['off','关闭'],['on','开启']])}
+        ${field('waterClarity','海水透光',[['coastal','近海 · 青绿'],['clear','清澈 · 蓝绿'],['deep','深海 · 深蓝']])}
+        ${field('seaMist','局部海雾',onOff)}
         ${field('waterCaustics','浅水焦散（WebGL）',onOff)}
         ${field('softReflections','柔化水面倒影（WebGL）',onOff)}
         ${field('edgeAA','边缘抗锯齿（WebGL）',onOff)}
@@ -57,7 +64,7 @@ export function installGameMenu(api) {
         ${field('volumetricClouds','体积云',[['auto','跟随预设'],['off','关闭'],['standard','标准'],['high','精细']])}
         ${field('volumetricFog','体积雾',[['auto','跟随预设'],['off','关闭'],['on','开启']])}
         ${field('bloom','高光泛光',[['auto','跟随预设'],['off','关闭'],['on','开启']])}
-        ${field('shafts','太阳光束',[['auto','跟随预设'],['on','开启'],['off','关闭']])}
+        ${field('shafts','日月光束',[['auto','跟随预设'],['on','开启'],['off','关闭']])}
         <label class="setting-row"><span>海面与材质特效</span><input name="effects" type="checkbox"></label>
         </details>
         <details class="setting-details"><summary>昼夜与船灯</summary>
@@ -134,25 +141,39 @@ export function installGameMenu(api) {
       const usable=engine=>available?.[engine]&&!api.temporalFailed(engine);
       const webgpu=['pmndrs','fsr2','fsr3'].some(usable);
       const wanted=temporalTrial.checked;
+      const native=upscale.querySelector('option[value=nativeAA]');
+      native.disabled=!usable(temporalEngine.value)||temporalEngine.value==='pmndrs'||!wanted;
+      native.textContent=(native.disabled?'⊘ ':'')+'原生时域抗锯齿 · 100%';
       upscale.disabled=!supported&&!(webgpu&&wanted);
       temporalTrial.disabled=!webgpu;
       temporalEngine.disabled=!webgpu||!wanted;
       for(const option of temporalEngine.options){
         option.dataset.label??=option.textContent;
         option.disabled=!usable(option.value);
-        option.textContent=(option.disabled?'⊘ ':'')+option.dataset.label;
+        option.textContent=(pending.has(option.value)?'… ':option.disabled?'⊘ ':'')+option.dataset.label;
       }
       temporalHigh.disabled=temporalEngine.disabled||upscale.value==='off';
       const activeGPU=api.usesTemporalGraphics();
+      const relief=form.elements.materialDetail.querySelector('option[value=relief]');
+      relief.disabled=activeGPU;
+      relief.textContent=activeGPU?'⊘ 视差需要 WebGL（当前使用高清 + 法线）':'高清 + 法线 + 视差';
       globalIllumination.disabled=activeGPU;
       giStrength.disabled=activeGPU||globalIllumination.value==='off';
       const atNight=form.elements.timeOfDay.value==='night'||
         (form.elements.timeOfDay.value==='night-sea'&&api.inTrial());
       form.elements.sun.disabled=atNight;
-      for(const name of ['shafts','skyPanorama','volumetricClouds','volumetricFog'])
-        form.elements[name].disabled=atNight||activeGPU;
+      form.elements.sky.disabled=activeGPU;
+      form.elements.sky.closest('.setting-row').title=activeGPU?'WebGPU 海试使用内建海天光照':'';
+      for(const name of ['skyPanorama','volumetricClouds','volumetricFog']){
+        const input=form.elements[name];
+        input.disabled=atNight||activeGPU||(!supported&&name!=='skyPanorama');
+        input.closest('.setting-row').title=input.disabled?
+          (activeGPU?'当前试航使用 WebGPU':atNight?'白天模式可选':'需要浮点颜色缓冲'):'';
+      }
       form.elements.ambientOcclusion.disabled=activeGPU;
       form.elements.bloom.disabled=activeGPU||!supported;
+      form.elements.seaMist.disabled=!activeGPU&&!supported;
+      form.elements.seaMist.closest('.setting-row').title=form.elements.seaMist.disabled?'需要浮点颜色缓冲':'自由海试和看图寻港中可见';
       const graphics=api.graphics();
       form.elements.edgeAA.disabled=activeGPU||!supported;
       form.elements.waterCaustics.disabled=activeGPU||atNight||!graphics.refraction;
@@ -184,9 +205,24 @@ export function installGameMenu(api) {
         input.closest('.setting-row').title=input.disabled?reason:'';
       }
       temporalHelp.textContent=api.temporalStatus()||
-        (available?webgpu?temporalDescription:'当前设备未提供可用的 WebGPU 适配器。': '正在检测 WebGPU 和 FSR 能力…');
-      form.querySelector('[data-upscale-help]').textContent=supported?'WebGL 使用 FSR 1。百分比为场景相对输出的单边渲染比例。':webgpu?'自由海试开启 WebGPU 后可选超分档位。':'当前图形设备使用原始分辨率。';
+        (pending.size?'正在运行 FSR GPU 试算。通过后即可选择，无须重启。':
+          available?webgpu?temporalDescription:'当前设备未提供可用的 WebGPU 适配器。': '正在检测 WebGPU 和 FSR 能力…');
+      form.querySelector('[data-upscale-help]').textContent=upscale.value==='nativeAA'?
+        '原生抗锯齿使用 100% 输入。FSR 初始化失败时使用 WebGL 原生分辨率。':
+        supported?'WebGL 使用 FSR 1。百分比为场景相对输出的单边渲染比例。':webgpu?'自由海试开启 WebGPU 后可选超分档位。':'当前图形设备使用原始分辨率。';
     };
+    temporalCapabilities??=probeTemporalGraphics().then(result=>{
+      available={pmndrs:result.pmndrs,fsr2:false,fsr3:false};
+      for(const engine of ['fsr2','fsr3'])if(result[engine]){
+        pending.add(engine);
+        verifyTemporalEngine(engine).then(ok=>{
+          pending.delete(engine);
+          available[engine]=ok;
+          menu.querySelector('form')?.dispatchEvent(new Event('haisi-capabilities'));
+        });
+      }
+    });
+    form.addEventListener('haisi-capabilities',updateUpscaleStatus);
     updateUpscaleStatus();
     temporalCapabilities.then(()=>{if(form.isConnected)updateUpscaleStatus();});
     const apply=next=>{
@@ -201,7 +237,10 @@ export function installGameMenu(api) {
       if(!target.name||target.disabled)return;
       const previous = api.settings();
       const value = target.type === 'checkbox' ? target.checked : typeof previous[target.name] === 'number' ? Number(target.value) : target.value;
-      apply(target.name==='graphics'?applyGraphicsPreset(previous,value):normalizePreferences({...previous,[target.name]:value}));
+      if(target instanceof HTMLSelectElement&&target.selectedOptions[0]?.disabled){syncFields();return;}
+      const options={...previous,[target.name]:value};
+      if(options.upscale==='nativeAA'&&(!options.temporalTrial||options.temporalEngine==='pmndrs'))options.upscale='off';
+      apply(target.name==='graphics'?applyGraphicsPreset(previous,value):normalizePreferences(options));
     };
   }
   function open() {

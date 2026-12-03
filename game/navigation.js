@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {renderStartupMessage} from './webgl-startup.js';
+import {addSeaBeacon,updateSeaBeacons} from './sea-beacons.js';
 import {ShipWorld} from './world.js';
 import {makeDesign,makePart,designStats,section} from './design.js';
 import {loadPreferences,storePreferences} from './preferences.js';
@@ -21,9 +22,11 @@ const hours=seconds=>{
 const feedback=text=>{$('#nav-feedback').textContent=text;};
 const seaEnvironment=navigationEnvironment(),depthSampler=new NavigationDepth();
 let preferences=loadPreferences();
+const navigationBeacons=[];
 let nightNavigation=preferences.timeOfDay!=='day';
 function applyNavigationGraphics(){
- world.setQuality({...preferences,timeOfDay:nightNavigation?'night':'day',boatLights:nightNavigation&&preferences.boatLights});
+ world.isNavigation=true;
+ world.setQuality({...preferences,timeOfDay:nightNavigation?'night':'day',seaMist:preferences.seaMist==='auto'?'on':preferences.seaMist,boatLights:nightNavigation&&preferences.boatLights});
  document.body.classList.toggle('night-navigation',nightNavigation);
  const toggle=$('#nav-night');
  toggle.setAttribute('aria-pressed',String(nightNavigation));
@@ -234,6 +237,7 @@ try{
    const delta={east:destination.east-voyage.east,north:destination.north-voyage.north};
    port.visible=Math.hypot(delta.east,delta.north)<=8;
    port.position.set(delta.east*scale,0,-delta.north*scale);
+   updateSeaBeacons(navigationBeacons,world.night,world.graphics.localSeaMist,world.elapsed);
    world.sun.target.position.set(0,0,0);world.sun.position.copy(world.lightOffset);
   }
   if(voyage.state!=='ready'&&voyage.state!=='sailing'&&!finished)showReport();
@@ -278,5 +282,6 @@ if(world){
  tower.position.y=6;port.add(tower);
  const roof=new T.Mesh(new T.ConeGeometry(1.6,1.5,6),new T.MeshStandardMaterial({color:'#8a5032'}));
  roof.position.y=10;port.add(roof);
+ navigationBeacons.push(...[[-18,0,7,12],[21,0,-5,10],[5,0,24,8]].map(([x,y,z,h],i)=>addSeaBeacon(port,x,y,z,h,i*2.1)));
  port.visible=false;world.scene.add(port);
 }

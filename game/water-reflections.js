@@ -6,6 +6,9 @@ uniform float refraction;
 uniform float opticalQuality;
 uniform bool waterCaustics;
 uniform bool softReflections;
+uniform vec3 waterTint;
+uniform vec3 waterAbsorption;
+uniform float waterTransmission;
 uniform sampler2D sceneColor;
 uniform sampler2D sceneDepth;
 uniform mat4 sceneProjection;
@@ -113,8 +116,8 @@ vec3 opticalWater(vec3 point,vec3 n,vec3 eye,vec3 light,vec3 tint,bool clouds) {
     float shallow=1.-smoothstep(.8,5.5,refractionPath);
     refracted.rgb+=refracted.rgb*solarColor(light)*focus*shallow*.88;
   }
-  vec3 transmission=exp(-vec3(.91,.29,.17)*refractionPath);
-  vec3 volume=tint+refracted.a*(refracted.rgb-tint)*transmission;
+  vec3 transmission=exp(-waterAbsorption*refractionPath);
+  vec3 volume=tint+refracted.a*waterTransmission*(refracted.rgb-tint)*transmission;
   float cosine=clamp(dot(n,eye),0.,1.);
   float fresnel=.0204+.9796*pow(1.-cosine,5.);
   return mix(volume,mix(sky,reflected.rgb,reflected.a),fresnel);

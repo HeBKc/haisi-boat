@@ -6,6 +6,7 @@ import { buildWaterAtlas, oceanAxis, waterAtlasChannels } from './water-geometry
 import { waveTerms } from './water-waves.js';
 import { WaterSpray } from './water-spray.js';
 import {skyPanoramaUniforms} from './sky-panorama.js';
+import {waterProfiles} from './scene-color.js';
 import { spectralFrame, spectralSize, spectralLengths, significantWaveHeight } from './spectral-ocean.js';
 import { hullStations, oceanFields, oceanVertex, oceanFragment, liquidVertex, liquidFragment } from './water-shaders.js';
 
@@ -53,6 +54,8 @@ export class WaterView {
       ...skyPanoramaUniforms(),
       optical:uniform(0),refraction:uniform(0),opticalQuality:uniform(0),nightScene:uniform(0),waterLamp:uniform(new T.Vector4()),sceneColor:uniform(null),sceneDepth:uniform(null),
       waterCaustics:uniform(false),softReflections:uniform(false),
+      waterTint:uniform(new T.Vector3(...waterProfiles.coastal.tint)),
+      waterAbsorption:uniform(new T.Vector3(...waterProfiles.coastal.absorption)),waterTransmission:uniform(waterProfiles.coastal.transmission),
       sceneProjection:uniform(new T.Matrix4()),
     };
     this.shared=shared;
@@ -100,6 +103,10 @@ export class WaterView {
     this.shared.opticalQuality.value=Number(graphics.level==='ultra');
     this.shared.waterCaustics.value=graphics.waterCaustics;
     this.shared.softReflections.value=graphics.softReflections;
+    const profile=waterProfiles[this.world.qualitySettings.waterClarity]??waterProfiles.coastal;
+    this.shared.waterTint.value.set(...profile.tint);
+    this.shared.waterAbsorption.value.set(...profile.absorption);
+    this.shared.waterTransmission.value=profile.transmission;
     if(!graphics.optics&&!graphics.refraction&&!graphics.shafts&&graphics.ambientOcclusion==='off'&&graphics.globalIllumination==='off'&&this.target){
       this.target.dispose();
       this.target=null;
