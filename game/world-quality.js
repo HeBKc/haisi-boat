@@ -2,6 +2,7 @@ import { effectiveGraphics, isNightScene } from './preferences.js';
 import { setSunlight } from './sunlight.js';
 import {marineEnvironment,toneMappings} from './scene-color.js';
 import {setSkyPanorama} from './sky-panorama.js';
+import {requestsTemporalTrial} from './trial-graphics.js';
 
 export function applyWorldQuality(world, settings, mobile = world.mobileGraphics ?? world.touchMode) {
   world.qualitySettings = settings;
@@ -19,7 +20,7 @@ export function applyWorldQuality(world, settings, mobile = world.mobileGraphics
   renderer.toneMapping=toneMappings[settings.colorGrade]??toneMappings.agx;
   world.scene.environment=graphics.materialDetail==='basic'?null:marineEnvironment(night);
   world.scene.environmentIntensity=night?.8:.54;
-  world.temporalTrialEnabled=settings.temporalTrial&&settings.upscale!=='off'&&(settings.upscale!=='nativeAA'||settings.temporalEngine!=='pmndrs');
+  world.temporalTrialEnabled=requestsTemporalTrial(settings);
   sun.castShadow = renderer.shadowMap.enabled = graphics.shadows > 0;
   const shadow = Math.max(512, Math.min(graphics.shadows, renderer.capabilities.maxTextureSize));
   if (shadow !== sun.shadow.mapSize.x) {

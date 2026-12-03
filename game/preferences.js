@@ -48,7 +48,7 @@ export function normalizePreferences(input = {}) {
   if(Object.hasOwn(upscaleModes,input.upscale))result.upscale=input.upscale;
   for (const [name, values] of Object.entries({
     temporalEngine:['pmndrs','fsr2','fsr3'],
-    scale: [0,.75,1,1.25,1.65,2], fps: [0,30,60,120], shadow: ['auto','off','low','high'],
+    scale: [0,.5,.75,1,1.25,1.65,2], fps: [0,30,60,120], shadow: ['auto','off','low','high'],
     lighting: ['auto','standard','optical'], sky: ['auto','basic','atmosphere'],
     refraction:['auto','off','on'],timeOfDay:['day','night-sea','night'],
     edgeAA:['auto','off','on'],waterCaustics:['auto','off','on'],softReflections:['auto','off','on'],

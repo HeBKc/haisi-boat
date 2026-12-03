@@ -34,7 +34,7 @@ export function installGameMenu(api) {
         ${field('graphics','画质预设',[['auto','自动'],['low','流畅'],['standard','标准'],['high','高'],['ultra','极致']])}
         <button type="button" data-reapply-preset>重新应用所选预设</button>
         <p>画质即时应用。切换时域算法或档位时会短暂准备画面，无须重启。应用预设会覆盖手动画质设置。</p>
-        ${field('scale','输出分辨率',[['0','跟随画质'],['0.75','75%'],['1','100%'],['1.25','125%'],['1.65','165%'],['2','200%']])}
+        ${field('scale','输出分辨率',[['0','跟随画质'],['0.5','50%'],['0.75','75%'],['1','100%'],['1.25','125%'],['1.65','165%'],['2','200%']])}
         ${field('upscale','超分辨率档位',upscaleChoices)}
         <p data-upscale-help>百分比为三维场景相对输出的单边渲染比例。菜单文字保持原有清晰度。</p>
         <label class="setting-row"><span>时域超分（WebGPU 试航）</span><input name="temporalTrial" type="checkbox"></label>

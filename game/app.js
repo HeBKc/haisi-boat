@@ -7,6 +7,7 @@ import {installGameMenu} from './menu-ui.js';
 import {installLessonUI} from './lesson-ui.js';
 import {loadPreferences,storePreferences,wavePreferences} from './preferences.js';
 import {showTrialSetup,paintWaveControl} from './trial-setup.js';
+import {trialQualityLabel} from './trial-graphics.js';
 import {openProjectStorage} from './project-storage.js';
 import {conditions,createComparisonTrial,sampleComparison} from '../research/flood-comparison.js';
 import {makeJoineryLesson} from './milling-starters.js';
@@ -101,7 +102,7 @@ function focusWandoDetail(kind){
  return true;
 }
 
-function notice(text){$('#notice').textContent=text;$('#notice').classList.add('visible');clearTimeout(notice.timer);notice.timer=setTimeout(()=>$('#notice').classList.remove('visible'),3500);}
+function notice(text,duration=3500){$('#notice').textContent=text;$('#notice').classList.add('visible');clearTimeout(notice.timer);notice.timer=setTimeout(()=>$('#notice').classList.remove('visible'),duration);}
 let saveRevision=0;
 async function persist(){
  if(!projectStorage)return false;
@@ -349,34 +350,55 @@ function startTrial(){
   launchPreparedTrial();
  }});
 }
-function launchPreparedTrial(){
+async function launchPreparedTrial(){
  if(!world||trial||preparingTrial||lessonId)return;
  preparingTrial=true;
- const requestedDesign=design;
- const buttons=[$('#launch'),$('#mode-sail')],status=$('#side-status');
+ const requestedDesign=design,requestedSettings=settings;
+ const buttons=[$('#launch'),$('#mode-sail')],status=$('#side-status'),dialog=$('#dialog');
  const states=buttons.map(button=>button.disabled),previous=status.textContent;
+ const controller=new AbortController();
+ const cancel=()=>{if(!dialog.open)controller.abort();};
  for(const button of buttons){button.disabled=true;button.setAttribute('aria-busy','true');}
  status.textContent='正在准备试航…';
- notice('正在计算浮力、舱室和结构接合…');
- requestAnimationFrame(()=>setTimeout(()=>{
-  try{
-   if(design!==requestedDesign){
-    notice('蓝图已切换，已取消刚才的下水请求。');
-    return;
-   }
-   const prepared=statsBlueprint===JSON.stringify(design)?stats:undefined;
-   beginTrial(new SeaTrial(design,{...env,...wavePreferences(settings)},prepared));
-  }catch(error){
-   if(!trial)status.textContent=previous;
-   notice('无法启动试航：'+error.message);
-  }finally{
-   preparingTrial=false;
-   buttons.forEach((button,index)=>{
-    if(design===requestedDesign)button.disabled=states[index];
-    button.removeAttribute('aria-busy');
-   });
+ modal('<h2>正在准备试航</h2><p id="trial-check-status" role="status">正在计算浮力、舱室和结构接合…</p>');
+ const progress=$('#trial-check-status');
+ const paintProgress=()=>new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));
+ dialog.addEventListener('close',cancel);
+ try{
+  await paintProgress();
+  controller.signal.throwIfAborted();
+  const prepared=statsBlueprint===JSON.stringify(design)?stats:undefined;
+  const next=new SeaTrial(design,{...env,...wavePreferences(settings)},prepared);
+  document.body.classList.add('sea-mode');
+  world.temporalComparison=false;
+  progress.textContent='正在检测当前画质的试航渲染性能…';
+  const result=await world.prepareTrialGraphics(next,settings,(reason,graphics)=>{
+   progress.textContent=reason+'，正在检测「'+trialQualityLabel(graphics)+'」画质（WebGL）。';
+   return paintProgress();
+  },controller.signal);
+  controller.signal.throwIfAborted();
+  if(!result.settings)throw Error(result.reason+'，流畅画质也未通过检测。');
+  settings=result.settings;
+  if(settings!==requestedSettings)storePreferences(settings);
+  const fallback=result.reason?result.reason+'，已切换至「'+trialQualityLabel(world.graphics)+'」画质（WebGL）。':'';
+  dialog.close();
+  beginTrial(next,fallback);
+ }catch(error){
+  if(!trial){
+   document.body.classList.remove('sea-mode');
+   if(world.trial){world.releaseTemporalTrial();world.setTrial(null,requestedSettings);}
+   status.textContent=previous;
   }
- },0));
+  if(controller.signal.aborted)notice('已取消启航。');
+  else{if(dialog.open)dialog.close();notice('无法启动试航：'+error.message,6500);}
+ }finally{
+  dialog.removeEventListener('close',cancel);
+  preparingTrial=false;
+  buttons.forEach((button,index)=>{
+   if(design===requestedDesign)button.disabled=states[index];
+   button.removeAttribute('aria-busy');
+  });
+ }
 }
 function updateNightButtons(){
  const night=$('#trial-night'),lights=$('#trial-lights');
@@ -387,12 +409,14 @@ function updateNightButtons(){
  lights.setAttribute('aria-pressed',String(settings.boatLights));
  lights.textContent=settings.boatLights?'关闭船灯':'点亮船灯';
 }
-function beginTrial(next){
- cancelPlace();trial=next;
+function beginTrial(next,fallback){
+ cancelPlace();
  world.temporalComparison=Boolean(comparison);
+ if(world.trial!==next)world.setTrial(next);
+ trial=next;
  trialStep=comparison?conditions.step:1/settings.physicsHz;
  trialBudget=comparison?24:settings.maxSteps;
- speed=comparison?1:settings.speed;document.body.classList.add('sea-mode');accumulator=0;world.setTrial(trial);updateNightButtons();world.showCG=false;$('#cg-toggle').classList.remove('active');$('#build-palette').hidden=true;$('#sail-controls').hidden=false;$('#editor-tools').hidden=true;$('#sea-hud').hidden=false;$('#trial-actions').hidden=false;$('#launch').hidden=true;$('#mode-build').classList.remove('active');$('#mode-sail').classList.add('active');$('#location-title').textContent='刺桐港外 · 自由海试';$('#location-subtitle').textContent='风帆 · 波浪 · 舵力 · 浮力 · 进水';$('#side-status').textContent='海试进行中';$('#design-name').disabled=true;renderTrialControls();trialInspector();paintTrial();if(!comparison)notice(document.body.classList.contains('mobile-layout')?'已下水。左下操舵面板可调整帆力和舵角；点击标题可收起。':'已下水。W/S 调整帆力与油门，A/D 操舵；点击“制造破损”后点选船壳。');}
+ speed=comparison?1:settings.speed;document.body.classList.add('sea-mode');accumulator=0;updateNightButtons();world.showCG=false;$('#cg-toggle').classList.remove('active');$('#build-palette').hidden=true;$('#sail-controls').hidden=false;$('#editor-tools').hidden=true;$('#sea-hud').hidden=false;$('#trial-actions').hidden=false;$('#launch').hidden=true;$('#mode-build').classList.remove('active');$('#mode-sail').classList.add('active');$('#location-title').textContent='刺桐港外 · 自由海试';$('#location-subtitle').textContent='风帆 · 波浪 · 舵力 · 浮力 · 进水';$('#side-status').textContent='海试进行中';$('#design-name').disabled=true;renderTrialControls();trialInspector();paintTrial();if(fallback)notice(fallback,6500);else if(!comparison)notice(document.body.classList.contains('mobile-layout')?'已下水。左下操舵面板可调整帆力和舵角；点击标题可收起。':'已下水。W/S 调整帆力与油门，A/D 操舵；点击“制造破损”后点选船壳。');}
 function endTrial(showReport=true){if(!trial)return;const s=trial,report={time:new Date().toISOString(),name:design.name,duration:s.time,peakHeel:s.peakHeel,environment:copy(s.environment),waterDepth:s.seaDepth,metrics:copy(s.metrics),sheets:Object.fromEntries([...s.rigs].map(([id,rig])=>[id,rig.sheet])),design:copy(design)};if(!comparison){reports.push(report);reports=reports.slice(-30);}comparison=null;trial=null;document.body.classList.remove('sea-mode');world.setTrial(null);$('#build-palette').hidden=false;$('#sail-controls').hidden=true;$('#editor-tools').hidden=false;$('#sea-hud').hidden=true;$('#trial-actions').hidden=true;$('#launch').hidden=false;$('#mode-build').classList.add('active');$('#mode-sail').classList.remove('active');$('#location-title').textContent=buildLocation;$('#location-subtitle').textContent='自由建造 / 无固定拼装顺序';$('#side-status').textContent='可编辑 · 本地计算';$('#design-name').disabled=false;world.damageTool=false;$('#placement-hint').hidden=true;$('#damage-tool').classList.remove('active');selection={kind:'hull'};world.select(selection);statsUpdate();inspect();persist();if(showReport)modal(`<p class="entity-eyebrow">SEA TRIAL REPORT</p><h2>把这一次发现，带回船坞。</h2><p>${esc(design.name)} · 实际计算时间 ${f(s.time,0)} s</p><table class="modal-table"><tr><th>航行距离</th><td>${f(s.metrics.distance)} m</td><th>最终航速</th><td>${f(s.metrics.speed)} kn</td></tr><tr><th>最大横倾</th><td>${f(s.peakHeel)}°</td><th>最终进水</th><td>${f(s.metrics.water,2)} m³</td></tr></table><p>${s.peakHeel>25?'船体发生明显倾斜。检查重心与帆面侧向作用，增加船宽或低位压载，再做一次对照。':s.metrics.water>1?'进水已影响浮态。尝试新增完整舱壁或舱底泵，比较同样破损后的进水范围。':'现在可以改变一个设计因素：船型、帆面、压载或货物位置，然后再次试航。'}</p><button class="primary-small" id="report-export">导出本次完整海试数据 ↓</button>`);if(showReport)$('#report-export').onclick=()=>download('haisi-trial.json',JSON.stringify({...report,track:s.track,holes:s.holes},null,2));}
 function renderTrialControls(){$('#sail-controls').innerHTML=`<h2>航行控制</h2><label class="field">帆力 / 油门 <output id="throttle-value">${f(trial.throttle*100,0)}%</output></label><input aria-label="帆力和油门" id="throttle" type="range" min="0" max="1" value="${trial.throttle}" step=".01" style="width:100%"><label class="field">舵角 <output id="rudder-value">0°</output></label><input aria-label="舵角" id="rudder" type="range" min="-1" max="1" value="0" step=".01" style="width:100%"><p class="trial-controls-hint">W / S 帆力与油门<br>A / D 左右操舵 · X 回正<br>空格 暂停 · 拖动环绕观察</p><div class="trial-environment"><h3 class="side-title">海况与试验条件</h3><label class="field">风速 m/s <output id="wind-value">${env.wind}</output></label><input id="wind" aria-label="风速" type="range" min="0" max="60" step=".5" value="${env.wind}" style="width:100%"><label class="field">风向 ° <output id="wind-angle-value">${env.windAngle}</output></label><input id="wind-angle" aria-label="风向" type="range" min="0" max="360" step="5" value="${env.windAngle}" style="width:100%"><p class="inspector-note">本次水深 ${trial.seaDepth} m · 下次启航可更换水域</p><label class="field">手动浪幅 m <output id="wave-value">${env.wave}</output></label><input id="wave" aria-label="浪幅" type="range" min="0" max="1.8" step=".05" value="${env.wave}" style="width:100%"><p id="wave-note" class="inspector-note" aria-live="polite"></p><label class="field">计算倍率<select id="trial-speed" aria-label="计算倍率"><option value="0.5">0.5×</option><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option></select></label><label class="field">破口面积 m²<input id="hole-area" aria-label="破口面积" type="number" min=".01" max="2" step=".01" value=".08" style="width:65px"></label></div><div class="mission"><h3>第一段远航</h3><p id="mission-description">驶离船坞 200 m，并让船体保持漂浮。远处的黄色浮标指向试航水域。</p><div class="progress"><span id="mission-progress" style="width:0%"></span></div></div>`;
  $('#throttle').oninput=e=>{trial.throttle=Number(e.target.value);$('#throttle-value').textContent=f(trial.throttle*100,0)+'%';};$('#rudder').oninput=e=>{trial.rudder=Number(e.target.value);$('#rudder-value').textContent=f(trial.rudder*31.5,0)+'°';};for(const [id,key,out] of [['wind','wind','wind-value'],['wind-angle','windAngle','wind-angle-value'],['wave','wave','wave-value']])$('#'+id).oninput=e=>{env[key]=Number(e.target.value);trial.environment[key]=env[key];updateWaveSettings();if(key!=='wave')$('#'+out).textContent=env[key];};$('#trial-speed').value=speed;$('#trial-speed').onchange=e=>speed=Number(e.target.value);installTrimControls($('#sail-controls'),trial);paintWaveControl($('#wave'),$('#wave-value'),$('#wave-note'),trial.environment);
