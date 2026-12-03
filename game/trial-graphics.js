@@ -1,6 +1,9 @@
 import {applyGraphicsPreset,effectiveGraphics,graphicsPresets} from './preferences.js';
 
-export const trialQualityLabels={low:'流畅',standard:'标准',high:'高',ultra:'极致'};
+const trialQualityLabels={low:'流畅',standard:'标准',high:'高',ultra:'极致'};
+export function trialQualityLabel(graphics){
+  return trialQualityLabels[graphics.level]+(graphics.scale===.5?' · 50% 分辨率':'');
+}
 
 export function requestsTemporalTrial(settings){
   return settings.temporalTrial&&settings.upscale!=='off'&&
@@ -16,7 +19,7 @@ export async function selectTrialGraphics(settings,mobile,check,onFallback){
   for(const level of levels.slice(0,levels.indexOf(original.level)+1).reverse()){
     const preset=applyGraphicsPreset(settings,level);
     candidates.push({...preset,colorGrade:settings.colorGrade,waterClarity:settings.waterClarity,
-      ...(level==='low'?{effects:false,fps:30}:{})});
+      ...(level==='low'?{effects:false,fps:30,scale:.5}:{})});
   }
 
   const tested=new Set();
@@ -45,11 +48,11 @@ export async function withGraphicsDeadline(work,milliseconds){
   }finally{clearTimeout(timer);}
 }
 
-export async function waitForWebGLFrame(gl){
+export async function waitForWebGLFrame(gl,milliseconds){
   const fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
   if(!fence)throw Error('WebGL 无法提交画面');
   gl.flush();
-  const deadline=performance.now()+1500;
+  const deadline=performance.now()+milliseconds;
   try{
     for(;;){
       const status=gl.clientWaitSync(fence,0,0);

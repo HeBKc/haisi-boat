@@ -7,7 +7,7 @@ import {installGameMenu} from './menu-ui.js';
 import {installLessonUI} from './lesson-ui.js';
 import {loadPreferences,storePreferences,wavePreferences} from './preferences.js';
 import {showTrialSetup,paintWaveControl} from './trial-setup.js';
-import {trialQualityLabels} from './trial-graphics.js';
+import {trialQualityLabel} from './trial-graphics.js';
 import {openProjectStorage} from './project-storage.js';
 import {conditions,createComparisonTrial,sampleComparison} from '../research/flood-comparison.js';
 import {makeJoineryLesson} from './milling-starters.js';
@@ -373,14 +373,14 @@ async function launchPreparedTrial(){
   world.temporalComparison=false;
   progress.textContent='正在检测当前画质的试航渲染性能…';
   const result=await world.prepareTrialGraphics(next,settings,(reason,graphics)=>{
-   progress.textContent=reason+'，正在检测「'+trialQualityLabels[graphics.level]+'」画质（WebGL）。';
+   progress.textContent=reason+'，正在检测「'+trialQualityLabel(graphics)+'」画质（WebGL）。';
    return paintProgress();
   },controller.signal);
   controller.signal.throwIfAborted();
   if(!result.settings)throw Error(result.reason+'，流畅画质也未通过检测。');
   settings=result.settings;
   if(settings!==requestedSettings)storePreferences(settings);
-  const fallback=result.reason?result.reason+'，已切换至「'+trialQualityLabels[world.graphics.level]+'」画质（WebGL）。':'';
+  const fallback=result.reason?result.reason+'，已切换至「'+trialQualityLabel(world.graphics)+'」画质（WebGL）。':'';
   dialog.close();
   beginTrial(next,fallback);
  }catch(error){

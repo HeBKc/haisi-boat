@@ -35,7 +35,8 @@ test('slow trial graphics drop costly overrides and keep the trial conditions',a
     checked.push([graphics.level,graphics.scale]);
     return graphics.level==='low'?null:'slow';
   },()=>{});
-  assert.deepEqual(checked,[['ultra',2],['ultra',1.65],['high',1.25],['standard',1],['low',.75]]);
+  assert.deepEqual(checked,[['ultra',2],['ultra',1.65],['high',1.25],['standard',1],['low',.5]]);
+  assert.equal(normalizePreferences(result.settings).scale,.5);
   assert.equal(result.settings.fps,30);
   assert.equal(result.settings.effects,false);
   for(const key of ['oceanModel','seaFetch','seaDepth','physicsHz','timeOfDay'])
@@ -43,7 +44,7 @@ test('slow trial graphics drop costly overrides and keep the trial conditions',a
 });
 
 test('a failed minimum configuration prevents launch',async()=>{
-  const original=normalizePreferences({graphics:'low',fps:30,effects:false});
+  const original=normalizePreferences({graphics:'low',fps:30,effects:false,scale:.5});
   let checks=0;
   const result=await selectTrialGraphics(original,false,()=>{
     checks++;

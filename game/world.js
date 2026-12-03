@@ -349,11 +349,11 @@ gl_FragColor=vec4(c,1.);
    previous?.(context,program,vertex,fragment);
   };
   try{
-   await this.sampleTrialFrames(async()=>{
+   await this.sampleTrialFrames(async(warmup)=>{
     if(gl.isContextLost())throw Error('WebGL 上下文已丢失');
     this.updateRenderScene();
     this.renderWebGL();
-    await waitForWebGLFrame(gl);
+    await waitForWebGLFrame(gl,warmup?6000:700);
     const error=gl.getError(),graphics=this.graphics;
     if(shaderError)throw shaderError;
     if(error!==gl.NO_ERROR)throw Error('WebGL 绘制错误 '+error);
