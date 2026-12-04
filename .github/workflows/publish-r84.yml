@@ -1,0 +1,67 @@
+name: Publish r84 release
+on:
+  push:
+    branches: [automation/release-r84]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: haisi-r84-release
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build and test both ZIP packages
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $version = 'v22.23.5'
+          $zip = "node-$version-win-x64.zip"
+          $base = "https://nodejs.org/dist/$version"
+          Invoke-WebRequest "$base/$zip" -OutFile $zip
+          $checksums = (Invoke-WebRequest "$base/SHASUMS256.txt").Content
+          $expected = ($checksums -split "`n" | Where-Object { $_.Trim().EndsWith("  $zip") } | Select-Object -First 1) -split '\s+'
+          if (!$expected -or (Get-FileHash $zip -Algorithm SHA256).Hash -ne $expected[0]) {
+            throw 'Node.js archive checksum did not match'
+          }
+          Expand-Archive $zip node-download
+          New-Item -ItemType Directory runtime | Out-Null
+          Copy-Item "node-download/node-$version-win-x64/node.exe" runtime/node.exe
+          Copy-Item "node-download/node-$version-win-x64/LICENSE" runtime/LICENSE.txt
+          & runtime/node.exe release/build-pages.mjs deploy
+          python release/repack.py runtime portable
+          Copy-Item release/r83/* portable
+          Copy-Item research/flooding-comparison.png portable/research/
+          $revision = (git rev-parse HEAD~1).Substring(0,7)
+          $launcher = 'portable/launch.mjs'
+          (Get-Content $launcher -Raw).Replace('0.13-r83-d946e31', "0.13-r84-$revision") |
+            Set-Content -Encoding utf8 $launcher
+          $instructions = 'portable/使用说明.txt'
+          (Get-Content $instructions -Raw).Replace('r83','r84').Replace('d946e319cfcf6d44b72486c74a52dabd10b9aeee', (git rev-parse HEAD~1)) |
+            Set-Content -Encoding utf8BOM $instructions
+          Push-Location portable
+          try { cmd /c 'launch.bat --check' } finally { Pop-Location }
+          python -m zipfile -c deploy-r84.zip (Get-ChildItem deploy | ForEach-Object FullName)
+          python -m zipfile -c Haisi-Shipwright-r84-windows-x64.zip (Get-ChildItem portable | ForEach-Object FullName)
+          python -m zipfile -t deploy-r84.zip
+          python -m zipfile -t Haisi-Shipwright-r84-windows-x64.zip
+      - name: Attach ZIP files and publish the existing draft
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          gh release upload r84 deploy-r84.zip Haisi-Shipwright-r84-windows-x64.zip --clobber
+          $assets = (gh release view r84 --json assets | ConvertFrom-Json).assets
+          foreach ($file in @('deploy-r84.zip', 'Haisi-Shipwright-r84-windows-x64.zip')) {
+            $asset = $assets | Where-Object name -eq $file
+            if (!$asset -or $asset.size -ne (Get-Item $file).Length) {
+              throw "GitHub asset size did not match: $file"
+            }
+          }
+          gh release edit r84 --draft=false --prerelease
