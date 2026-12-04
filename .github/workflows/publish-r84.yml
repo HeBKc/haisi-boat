@@ -14,8 +14,12 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 4
       - name: Build and test both ZIP packages
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
@@ -36,12 +40,14 @@ jobs:
           python release/repack.py runtime portable
           Copy-Item release/r83/* portable
           Copy-Item research/flooding-comparison.png portable/research/
-          $revision = (git rev-parse HEAD~1).Substring(0,7)
+          $target = gh release view r84 --json targetCommitish --jq .targetCommitish
+          git diff --exit-code $target HEAD -- . ':(exclude).github/workflows/publish-r84.yml'
+          $revision = $target.Substring(0,7)
           $launcher = 'portable/launch.mjs'
           (Get-Content $launcher -Raw).Replace('0.13-r83-d946e31', "0.13-r84-$revision") |
             Set-Content -Encoding utf8 $launcher
           $instructions = 'portable/使用说明.txt'
-          (Get-Content $instructions -Raw).Replace('r83','r84').Replace('d946e319cfcf6d44b72486c74a52dabd10b9aeee', (git rev-parse HEAD~1)) |
+          (Get-Content $instructions -Raw).Replace('r83','r84').Replace('d946e319cfcf6d44b72486c74a52dabd10b9aeee', $target) |
             Set-Content -Encoding utf8BOM $instructions
           Push-Location portable
           try { cmd /c 'launch.bat --check' } finally { Pop-Location }
