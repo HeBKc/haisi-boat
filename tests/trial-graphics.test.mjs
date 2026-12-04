@@ -13,27 +13,23 @@ test('a working trial configuration is kept without attempting a fallback',async
   assert.equal(result.reason,undefined);
 });
 
-test('unavailable native temporal AA first falls back to WebGL at the same quality',async()=>{
+test('a drawable WebGL starting frame keeps the requested WebGPU settings',async()=>{
   const original=normalizePreferences({graphics:'high',upscale:'nativeAA',temporalTrial:true,temporalEngine:'fsr3'});
-  const result=await selectTrialGraphics(original,false,settings=>{
-    if(settings.temporalTrial)return 'WebGPU unavailable';
-    assert.equal(settings.upscale,'off');
-    assert.equal(settings.graphics,'high');
+  const result=await selectTrialGraphics(original,false,(settings,graphics)=>{
+    assert.equal(settings,original);
+    assert.equal(graphics.upscaleRatio,1);
     return null;
-  },(reason,graphics)=>{
-    assert.equal(reason,'WebGPU unavailable');
-    assert.equal(graphics.level,'high');
-  });
-  assert.equal(result.settings.temporalTrial,false);
+  },()=>assert.fail('unexpected fallback'));
+  assert.equal(result.settings,original);
 });
 
-test('slow trial graphics drop costly overrides and keep the trial conditions',async()=>{
+test('a drawing error drops costly overrides and keeps the trial conditions',async()=>{
   const original=normalizePreferences({graphics:'ultra',scale:2,waterEffects:'ultra',shadow:'high',
     oceanModel:'spectrum',seaFetch:50000,seaDepth:30,physicsHz:120,timeOfDay:'night-sea'});
   const checked=[];
   const result=await selectTrialGraphics(original,false,(_settings,graphics)=>{
     checked.push([graphics.level,graphics.scale]);
-    return graphics.level==='low'?null:'slow';
+    return graphics.level==='low'?null:'drawing error';
   },()=>{});
   assert.deepEqual(checked,[['ultra',2],['ultra',1.65],['high',1.25],['standard',1],['low',.5]]);
   assert.equal(normalizePreferences(result.settings).scale,.5);
@@ -52,4 +48,11 @@ test('a failed minimum configuration prevents launch',async()=>{
   },()=>assert.fail('repeated equivalent check'));
   assert.deepEqual(result,{settings:null,reason:'render failed'});
   assert.equal(checks,1);
+});
+
+test('the final failure reports the lowest WebGL configuration error',async()=>{
+  const original=normalizePreferences({graphics:'standard'});
+  const result=await selectTrialGraphics(original,false,(_settings,graphics)=>
+    graphics.level==='low'?'device lost':'shader error',()=>{});
+  assert.deepEqual(result,{settings:null,reason:'device lost'});
 });

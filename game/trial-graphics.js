@@ -13,9 +13,7 @@ export function requestsTemporalTrial(settings){
 export async function selectTrialGraphics(settings,mobile,check,onFallback){
   const original=effectiveGraphics(settings,mobile);
   const levels=Object.keys(graphicsPresets);
-  const webgl={...settings,temporalTrial:false,temporalHigh:false,
-    upscale:settings.upscale==='nativeAA'?'off':settings.upscale};
-  const candidates=requestsTemporalTrial(settings)?[settings,webgl]:[settings];
+  const candidates=[settings];
   for(const level of levels.slice(0,levels.indexOf(original.level)+1).reverse()){
     const preset=applyGraphicsPreset(settings,level);
     candidates.push({...preset,colorGrade:settings.colorGrade,waterClarity:settings.waterClarity,
@@ -23,43 +21,34 @@ export async function selectTrialGraphics(settings,mobile,check,onFallback){
   }
 
   const tested=new Set();
-  let reason;
+  let reason,lastFailure;
   for(const candidate of candidates){
     const graphics=effectiveGraphics(candidate,mobile);
-    const signature=JSON.stringify([graphics,requestsTemporalTrial(candidate)]);
+    const signature=JSON.stringify(graphics);
     if(tested.has(signature))continue;
     tested.add(signature);
     if(reason)await onFallback(reason,graphics);
     const failure=await check(candidate,graphics);
     if(!failure)return {settings:candidate,reason};
+    lastFailure=failure;
     reason??=failure;
   }
-  return {settings:null,reason};
+  return {settings:null,reason:lastFailure};
 }
 
 export class GraphicsCheckTimeout extends Error {}
 
-export async function withGraphicsDeadline(work,milliseconds){
-  let timer;
+export async function withGraphicsDeadline(work,milliseconds,signal){
+  let timer,cancel;
   try{
+    signal.throwIfAborted();
     return await Promise.race([work,new Promise((_,reject)=>{
       timer=setTimeout(()=>reject(new GraphicsCheckTimeout('画面渲染超时')),milliseconds);
+      cancel=()=>reject(signal.reason);
+      signal.addEventListener('abort',cancel,{once:true});
     })]);
-  }finally{clearTimeout(timer);}
-}
-
-export async function waitForWebGLFrame(gl,milliseconds){
-  const fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
-  if(!fence)throw Error('WebGL 无法提交画面');
-  gl.flush();
-  const deadline=performance.now()+milliseconds;
-  try{
-    for(;;){
-      const status=gl.clientWaitSync(fence,0,0);
-      if(status===gl.WAIT_FAILED||gl.isContextLost())throw Error('WebGL 上下文不可用');
-      if(status!==gl.TIMEOUT_EXPIRED)return;
-      if(performance.now()>=deadline)throw new GraphicsCheckTimeout('WebGL 画面渲染超时');
-      await new Promise(resolve=>setTimeout(resolve,4));
-    }
-  }finally{gl.deleteSync(fence);}
+  }finally{
+    clearTimeout(timer);
+    if(cancel)signal.removeEventListener('abort',cancel);
+  }
 }

@@ -371,16 +371,17 @@ async function launchPreparedTrial(){
   const next=new SeaTrial(design,{...env,...wavePreferences(settings)},prepared);
   document.body.classList.add('sea-mode');
   world.temporalComparison=false;
-  progress.textContent='正在检测当前画质的试航渲染性能…';
-  const result=await world.prepareTrialGraphics(next,settings,(reason,graphics)=>{
-   progress.textContent=reason+'，正在检测「'+trialQualityLabel(graphics)+'」画质（WebGL）。';
+  progress.textContent='正在绘制试航画面…';
+  const result=await world.prepareTrialGraphics(next,settings,(_reason,graphics,backend)=>{
+   progress.textContent=backend==='webgpu'?'正在尝试绘制 WebGPU 首帧。':
+    '正在用「'+trialQualityLabel(graphics)+'」画质重试 WebGL 画面。';
    return paintProgress();
   },controller.signal);
   controller.signal.throwIfAborted();
-  if(!result.settings)throw Error(result.reason+'，流畅画质也未通过检测。');
+  if(!result.settings)throw Error(result.reason);
   settings=result.settings;
   if(settings!==requestedSettings)storePreferences(settings);
-  const fallback=result.reason?result.reason+'，已切换至「'+trialQualityLabel(world.graphics)+'」画质（WebGL）。':'';
+  const fallback=result.reason?'原画质绘制失败，已切换至「'+trialQualityLabel(world.graphics)+'」（WebGL）。':'';
   dialog.close();
   beginTrial(next,fallback);
  }catch(error){
@@ -600,11 +601,16 @@ const menu=installGameMenu({lesson:lessonId,inTrial:()=>!!trial,settings:()=>set
  graphics:()=>world.graphics,
  temporalFailed:engine=>world.unavailableTemporalEngines?.has(engine),
  usesTemporalGraphics:()=>world.temporalTrial?.canvas.hidden===false,temporalStatus(){
+ if(!settings.temporalTrial||settings.upscale==='off')return '';
+ if(world.temporalTrial?.canvas.hidden===false)
+  return world.temporalTrial.engine===settings.temporalEngine?'当前试航使用 WebGPU 时域渲染。':'当前试航使用 WebGPU 兼容算法。';
  const unavailable=world.unavailableTemporalEngines;
- if(!settings.temporalTrial||!unavailable)return '';
- if(unavailable.has('pmndrs')&&(settings.temporalEngine==='pmndrs'||unavailable.has(settings.temporalEngine)))return '此浏览器未能启动 WebGPU 时域超分，本次使用 WebGL 画面。';
- if(unavailable.has(settings.temporalEngine)&&settings.upscale==='nativeAA')return '所选算法在此设备上不可用，本次使用 WebGL 原生分辨率。';
- if(unavailable.has(settings.temporalEngine))return '所选算法在此设备上不可用，自由海试将尝试兼容算法。';
+ if(unavailable?.has(settings.temporalEngine)){
+  if(settings.upscale==='nativeAA')return '所选算法无法绘制，本次使用 WebGL 原生分辨率。';
+  if(unavailable.has('pmndrs'))return 'WebGPU 时域算法启动失败，本次使用 WebGL 画面。';
+  return '所选算法无法绘制，正在尝试 WebGPU 兼容算法。';
+ }
+ if(world.canUseTemporalTrial())return '正在准备 WebGPU 画面，完成后会自动切换。';
  return '';
 },apply(next){
  applyPreferences(next);

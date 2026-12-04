@@ -1,8 +1,45 @@
-export async function probeTemporalGraphics(gpu=globalThis.navigator?.gpu){
-  const adapter=options=>Promise.resolve().then(()=>gpu?.requestAdapter(options)).catch(()=>null);
-  const [compatible,core]=await Promise.all([adapter({featureLevel:'compatibility'}),adapter({powerPreference:'low-power'})]);
+function adapterOptions(powerPreference){
+  return [
+    {powerPreference},
+    {},
+    {powerPreference,featureLevel:'compatibility'},
+    {featureLevel:'compatibility'},
+  ];
+}
+
+async function requestAdapter(gpu,options){
+  try{return await gpu?.requestAdapter(options);}catch{return null;}
+}
+
+const optionalTemporalFeatures=[
+  'core-features-and-limits','float32-filterable','float32-blendable',
+  'rg11b10ufloat-renderable','shader-f16',
+];
+
+export async function requestTemporalDevice(gpu,powerPreference){
+  let failure;
+  for(const options of adapterOptions(powerPreference)){
+    const adapter=await requestAdapter(gpu,options);
+    if(!adapter)continue;
+    try{
+      const requiredFeatures=optionalTemporalFeatures.filter(feature=>adapter.features.has(feature));
+      return await adapter.requestDevice({requiredFeatures});
+    }catch(error){
+      failure=error;
+    }
+  }
+  throw failure??Error('浏览器未提供可用的 WebGPU 设备');
+}
+
+export async function probeTemporalGraphics(gpu=globalThis.navigator?.gpu,powerPreference='high-performance'){
+  async function hasTemporalAdapter(){
+    for(const options of adapterOptions(powerPreference))
+      if(await requestAdapter(gpu,options))return true;
+    return false;
+  }
+  const [pmndrs,core]=await Promise.all([hasTemporalAdapter(),requestAdapter(gpu,{powerPreference:'low-power'})]);
   const storage=core?.features.has('float32-filterable')?core.limits.maxStorageTexturesPerShaderStage:0;
-  return {pmndrs:Boolean(compatible||core),fsr2:storage>=5,fsr3:storage>=6};
+  return {pmndrs,fsr2:storage>=5,fsr3:storage>=6};
 }
 
 const fidelityChecks=new Map();

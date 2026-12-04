@@ -206,7 +206,9 @@ export function installGameMenu(api) {
       }
       temporalHelp.textContent=api.temporalStatus()||
         (pending.size?'正在运行 FSR GPU 试算。通过后即可选择，无须重启。':
-          available?webgpu?temporalDescription:'当前设备未提供可用的 WebGPU 适配器。': '正在检测 WebGPU 和 FSR 能力…');
+          available?webgpu?temporalDescription:
+            globalThis.isSecureContext?'浏览器未提供可用的 WebGPU 适配器。':'WebGPU 需要 HTTPS 或 localhost。':
+            '正在检测 WebGPU 和 FSR 能力…');
       form.querySelector('[data-upscale-help]').textContent=upscale.value==='nativeAA'?
         '原生抗锯齿使用 100% 输入。FSR 初始化失败时使用 WebGL 原生分辨率。':
         supported?'WebGL 使用 FSR 1。百分比为场景相对输出的单边渲染比例。':webgpu?'自由海试开启 WebGPU 后可选超分档位。':'当前图形设备使用原始分辨率。';
@@ -239,6 +241,14 @@ export function installGameMenu(api) {
       const value = target.type === 'checkbox' ? target.checked : typeof previous[target.name] === 'number' ? Number(target.value) : target.value;
       if(target instanceof HTMLSelectElement&&target.selectedOptions[0]?.disabled){syncFields();return;}
       const options={...previous,[target.name]:value};
+      if(target.name==='temporalTrial'&&value){
+        if(options.upscale==='off')options.upscale='balanced';
+        const activeOption=Array.from(form.elements.temporalEngine.options).find(option=>option.value===options.temporalEngine);
+        if(activeOption?.disabled){
+          const alternative=Array.from(form.elements.temporalEngine.options).find(option=>!option.disabled);
+          if(alternative)options.temporalEngine=alternative.value;
+        }
+      }
       if(options.upscale==='nativeAA'&&(!options.temporalTrial||options.temporalEngine==='pmndrs'))options.upscale='off';
       apply(target.name==='graphics'?applyGraphicsPreset(previous,value):normalizePreferences(options));
     };
