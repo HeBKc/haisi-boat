@@ -98,7 +98,7 @@ export function nextRenderTime(timestamp, deadline, fps) {
 }
 
 export function effectiveGraphics(settings, mobile) {
-  const level = settings.graphics === 'auto' ? (mobile ? 'standard' : 'high') : settings.graphics;
+  const level = settings.graphics === 'auto' ? 'standard' : settings.graphics;
   const preset = graphicsPresets[level];
   const water = waterPresets[settings.waterEffects] ?? waterPresets[level];
   const manualShadows = { off: 0, low: 1024, high: 2048 };

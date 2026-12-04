@@ -68,7 +68,7 @@ export class ShipWorld{
   const canvas=this.renderer.domElement;
   canvas.addEventListener('webglcontextlost',event=>this.loseWebGL(event));
   canvas.addEventListener('webglcontextrestored',()=>this.restoreWebGL());
-  this.damageGroup=new T.Group();this.boat.add(this.damageGroup);this.setQuality(defaultPreferences);this.animate();
+  this.damageGroup=new T.Group();this.boat.add(this.damageGroup);this.setQuality(defaultPreferences);requestAnimationFrame(timestamp=>this.animate(timestamp));
  }
  previewDamage(){this.boat.updateMatrixWorld(true);const hits=this.ray.intersectObjects([this.hullNode,...this.partNodes.values()],true).filter(h=>{let n=h.object;while(n){if(!n.visible)return false;n=n.parent;}return true;});if(!hits[0]){this.events.damagePreview?.(null);return;}const p=hits[0].point,owner=hits[0].object.userData.partId||HULL,depth=wave(p.x,p.z,this.trial.time,this.trial.environment)-p.y;this.events.damagePreview?.({depth,owner,local:this.trial.designPoint(p.toArray(),owner)});}
  makeReefs(){this.reefs=new T.Group();this.scene.add(this.reefs);for(const r of REEFS){const rock=mesh(new T.IcosahedronGeometry(r.radius,1),this.m.stone,this.reefs,[r.x,r.height-r.radius,r.z]);rock.rotation.set(.1,.3,.05);const pole=new T.Group();cylinder(pole,.08,.08,5,[0,2.5,0],this.m.brass);mesh(new T.PlaneGeometry(1.4,.7),this.m.red,pole,[.7,4.5,0]);pole.position.set(r.x+r.radius+2,0,r.z);this.reefs.add(pole);}
