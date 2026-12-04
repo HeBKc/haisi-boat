@@ -7,6 +7,7 @@ import {oceanAxis,liquidBoundary} from './water-geometry.js';
 import {waterMaterial,liquidUniforms,TemporalSpray} from './temporal-water.js';
 import {createTrialSky,trialSeaFog} from './temporal-look.js';
 import {TemporalReflections} from './temporal-reflections.js';
+import {requestTemporalDevice} from './graphics-capabilities.js';
 
 const oceanSegments={low:96,standard:104,high:120,ultra:152};
 const frameTimeout=8000;
@@ -16,7 +17,9 @@ export class TemporalTrial{
     const options={antialias:false,powerPreference:world.mobileGraphics?'low-power':'high-performance'};
     let fidelity,FidelityUpscaler,renderer,pass;
     try{
-      if(engine!=='pmndrs'){
+      if(engine==='pmndrs'){
+        options.device=await requestTemporalDevice(navigator.gpu,options.powerPreference);
+      }else{
         const bridge=await import('./fidelity-upscaler.js');
         FidelityUpscaler=bridge.FidelityUpscaler;
         fidelity=await bridge.requestFidelity(engine);
@@ -142,6 +145,7 @@ export class TemporalTrial{
   }
 
   dispose(){
+    if(this.disposed)return;
     this.disposed=true;
     this.renderer.backend.device.removeEventListener('uncapturederror',this.onGPUError);
     this.canvas.remove();
@@ -405,9 +409,9 @@ export class TemporalTrial{
   render(ratio,now,present=true){
     if(this.failed)throw this.failed;
     if(this.framePending){
-      // While the canvas is hidden, WebGL is already drawing. Allow shader
-      // compilation to finish on slower GPUs without retiring the renderer.
-      if(!this.canvas.hidden&&now-this.frameStarted>frameTimeout)throw Error('WebGPU frame timed out');
+      // Keep the safety canvas on screen during a delayed frame. A device loss
+      // or validation error is handled separately from a slow GPU submission.
+      if(now-this.frameStarted>frameTimeout)this.showWebGL();
       return !this.canvas.hidden;
     }
     this.resize(ratio);

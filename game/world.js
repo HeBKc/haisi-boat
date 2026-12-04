@@ -2,7 +2,7 @@ import {TerrainScene} from './terrain-scene.js';
 import {buildDock} from './dock-scene.js';
 import * as T from 'three';
 import {verifyTemporalEngine} from './graphics-capabilities.js';
-import {GraphicsCheckTimeout,selectTrialGraphics,waitForWebGLFrame,withGraphicsDeadline} from './trial-graphics.js';
+import {GraphicsCheckTimeout,selectTrialGraphics,withGraphicsDeadline} from './trial-graphics.js';
 import {createWebGLRenderer} from './webgl-startup.js';
 import {addSeaBeacon,updateSeaBeacons} from './sea-beacons.js';
 import {updateBoatLights} from './boat-lights.js';
@@ -295,88 +295,75 @@ gl_FragColor=vec4(c,1.);
   this.checkingTrialGraphics=true;
   try{
    this.temporalTrial?.hide();
-   return await selectTrialGraphics(settings,this.mobileGraphics,async(candidate,graphics)=>{
+   const result=await selectTrialGraphics(settings,this.mobileGraphics,(candidate,graphics)=>{
     signal.throwIfAborted();
-    let probingTemporal=false;
     try{
      if(this.trial!==trial)this.setTrial(trial,candidate);
      else this.setQuality(candidate);
-     if(this.canUseTemporalTrial()){
-      probingTemporal=true;
-      await this.checkTemporalFrames(candidate.temporalEngine,signal);
-     }else{
-      this.releaseTemporalTrial();
-      await this.checkWebGLFrames(signal);
-     }
-     signal.throwIfAborted();
-     this.temporalTrial?.show();
+     this.checkWebGLFrame();
      return null;
     }catch(error){
-     signal.throwIfAborted();
-     if(probingTemporal)this.releaseTemporalTrial();
-     if(error instanceof GraphicsCheckTimeout)return '画面渲染过慢';
      console.warn('试航画质检测失败',graphics.level,error);
-     return probingTemporal?'所选 WebGPU 时域画质不可用':'所选 WebGL 画质不可用';
+     return error?.message||'无法提交首帧';
     }
    },onFallback);
+   if(result.settings)return result;
+
+   // A failed WebGL scene does not prevent an enabled WebGPU scene from
+   // starting, but in this case wait for a valid frame before leaving setup.
+   this.setQuality(settings);
+   const fallback={...result,reason:'WebGL '+result.reason};
+   if(!this.canUseTemporalTrial())return fallback;
+   await onFallback(result.reason,this.graphics,'webgpu');
+   signal.throwIfAborted();
+   const engine=settings.temporalEngine;
+   const pending=this.createTemporalTrial(engine);
+   try{
+    const next=await withGraphicsDeadline(pending,45000,signal);
+    signal.throwIfAborted();
+    this.releaseTemporalTrial();
+    this.useTemporalTrial(next);
+    this.updateRenderScene();
+    next.render(this.graphics.upscaleRatio,performance.now(),false);
+    await withGraphicsDeadline(next.framePending,45000,signal);
+    signal.throwIfAborted();
+    if(next.failed||next.disposed)throw next.failed||Error('WebGPU 设备已断开');
+    next.show();
+    return {settings};
+   }catch(error){
+    void pending.then(next=>{if(this.temporalTrial!==next&&!next.disposed)next.dispose();},()=>{});
+    this.releaseTemporalTrial();
+    signal.throwIfAborted();
+    if(!(error instanceof GraphicsCheckTimeout))this.recordTemporalFailure(engine,error);
+    return {...fallback,reason:fallback.reason+'；WebGPU '+(error?.message||'无法绘制试航')};
+   }
   }finally{
    this.checkingTrialGraphics=false;
   }
  }
- async checkTemporalFrames(engine,signal){
-  if(this.temporalTrial?.engine!==engine){
-   this.releaseTemporalTrial();
-   const pending=this.createTemporalTrial(engine);
-   let next;
-   try{next=await withGraphicsDeadline(pending,4000);}
-   catch(error){if(error instanceof GraphicsCheckTimeout)pending.then(renderer=>renderer.dispose(),()=>{});throw error;}
-   this.useTemporalTrial(next);
-  }
-  const temporal=this.temporalTrial;
-  await this.sampleTrialFrames(async(warmup)=>{
-   this.updateRenderScene();
-   temporal.render(this.graphics.upscaleRatio,performance.now(),false);
-   await withGraphicsDeadline(temporal.framePending,warmup?3000:700);
-   if(temporal.failed||temporal.disposed)throw temporal.failed||Error('WebGPU 设备已断开');
-  },signal);
- }
- async checkWebGLFrames(signal){
+ checkWebGLFrame(){
   const gl=this.renderer.getContext(),debug=this.renderer.debug;
+  if(gl.isContextLost())throw Error('上下文已丢失');
   const previous=debug.onShaderError;
   let shaderError;
   debug.onShaderError=(context,program,vertex,fragment)=>{
-   shaderError=Error(context.getProgramInfoLog(program)||'WebGL 着色器编译失败');
+   shaderError=Error(context.getProgramInfoLog(program)||'着色器编译失败');
    previous?.(context,program,vertex,fragment);
   };
   try{
-   await this.sampleTrialFrames(async(warmup)=>{
-    if(gl.isContextLost())throw Error('WebGL 上下文已丢失');
-    this.updateRenderScene();
-    this.renderWebGL();
-    await waitForWebGLFrame(gl,warmup?6000:700);
-    const error=gl.getError(),graphics=this.graphics;
-    if(shaderError)throw shaderError;
-    if(error!==gl.NO_ERROR)throw Error('WebGL 绘制错误 '+error);
-    if(!this.upscaler.supported&&(graphics.upscaleRatio>1||graphics.clouds||graphics.fog||
-      graphics.bloom||graphics.edgeAA||graphics.localSeaMist))throw Error('浮点后处理不可用');
-   },signal);
+   // Discard errors from the earlier dock or a rejected graphics preset.
+   // WebGL queues at most one occurrence of any error flag.
+   for(let i=0;i<12&&gl.getError()!==gl.NO_ERROR;i++){}
+   this.updateRenderScene();
+   this.renderWebGL();
+   gl.flush();
+   const error=gl.getError();
+   if(shaderError)throw shaderError;
+   if(gl.isContextLost())throw Error('上下文已丢失');
+   if(error!==gl.NO_ERROR)throw Error('绘制错误 '+error);
   }finally{
    debug.onShaderError=previous;
    this.renderer.setRenderTarget(null);
-  }
- }
- async sampleTrialFrames(draw,signal){
-  signal.throwIfAborted();
-  // Shader compilation and initial texture uploads are paid once per candidate.
-  await draw(true);
-  // Allow roughly 25 FPS on the higher presets and 20 FPS on the lightest one.
-  const budget=this.graphics.level==='low'?50:40;
-  let slow=0;
-  for(let i=0;i<3;i++){
-   signal.throwIfAborted();
-   const start=performance.now();
-   await draw(false);
-   if(performance.now()-start>budget&&++slow===2)throw new GraphicsCheckTimeout('试航帧耗时超过预算');
   }
  }
  tryTemporalTrial(timestamp){
@@ -400,12 +387,22 @@ gl_FragColor=vec4(c,1.);
     active.dispose();
     this.recordTemporalFailure(engine,error);
    }
-  }else if(!this.temporalTrialPending&&!this.unavailableTemporalEngines?.has(engine)&&navigator.gpu){
-   const trial=this.trial;
-   this.temporalTrialPending=this.createTemporalTrial(engine).then(next=>{
-    if(!this.canUseTemporalTrial()||this.checkingTrialGraphics||this.trial!==trial||this.qualitySettings.temporalEngine!==requested){next.dispose();return;}
+  }else if(!this.unavailableTemporalEngines?.has(engine)){
+   const trial=this.trial,pending=this.temporalTrialPending;
+   if(pending?.trial===trial&&pending.engine===engine)return false;
+   const request={trial,engine};
+   this.temporalTrialPending=request;
+   const current=()=>this.temporalTrialPending===request&&this.canUseTemporalTrial()&&
+    !this.checkingTrialGraphics&&this.trial===trial&&this.qualitySettings.temporalEngine===requested;
+   this.createTemporalTrial(engine).then(next=>{
+    if(!current()){next.dispose();return;}
     this.useTemporalTrial(next);
-   }).catch(error=>this.recordTemporalFailure(engine,error)).finally(()=>{this.temporalTrialPending=null;});
+   }).catch(error=>{if(current())this.recordTemporalFailure(engine,error);}).finally(()=>{
+    if(this.temporalTrialPending!==request)return;
+    this.temporalTrialPending=null;
+    this.host.dispatchEvent(new Event('haisi-render-capabilities',{bubbles:true}));
+   });
+   this.host.dispatchEvent(new Event('haisi-render-capabilities',{bubbles:true}));
   }
   return false;
  }

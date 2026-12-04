@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {applyGraphicsPreset,defaultPreferences,effectiveGraphics,nextRenderTime,normalizePreferences} from '../game/preferences.js';
-import {probeTemporalGraphics} from '../game/graphics-capabilities.js';
+import {probeTemporalGraphics,requestTemporalDevice} from '../game/graphics-capabilities.js';
 
 test('render deadlines hold their cadence with display jitter',()=>{
   for(const [refresh,cap] of [[60,60],[60,30],[90,60],[144,60]]){
@@ -73,4 +73,32 @@ test('high-end mobile enhancements follow presets and their optical dependencies
   assert.equal(mobile({graphics:'ultra',lighting:'standard'}).softReflections,false);
   assert.equal(mobile({graphics:'low',lighting:'optical',softReflections:'on'}).softReflections,true);
   assert.equal(applyGraphicsPreset(normalizePreferences({edgeAA:'off'}),'high').edgeAA,'auto');
+});
+
+test('WebGPU can start on a core adapter without a compatibility profile',async()=>{
+  const device={};
+  const adapter={
+    features:new Set(['core-features-and-limits','float32-filterable']),
+    limits:{maxStorageTexturesPerShaderStage:4},
+    requestDevice:async descriptor=>{
+      assert.deepEqual(descriptor.requiredFeatures,['core-features-and-limits','float32-filterable']);
+      return device;
+    },
+  };
+  const gpu={requestAdapter:async options=>options.featureLevel==='compatibility'?null:adapter};
+  assert.deepEqual(await probeTemporalGraphics(gpu),{pmndrs:true,fsr2:false,fsr3:false});
+  assert.equal(await requestTemporalDevice(gpu,'high-performance'),device);
+});
+
+test('WebGPU retries with default power preference after device creation fails',async()=>{
+  const device={},calls=[];
+  const gpu={requestAdapter:async options=>{
+    calls.push(options);
+    return {features:new Set(),requestDevice:async()=>{
+      if(options.powerPreference)throw Error('preferred adapter failed');
+      return device;
+    }};
+  }};
+  assert.equal(await requestTemporalDevice(gpu,'high-performance'),device);
+  assert.deepEqual(calls,[{powerPreference:'high-performance'},{}]);
 });
