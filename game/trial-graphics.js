@@ -17,7 +17,7 @@ export function recoveryGraphics(settings){
 
 export function initialTrialGraphics(settings,mobile){
   const graphics=effectiveGraphics(settings,mobile);
-  if(graphics.scale<=1&&graphics.level!=='high'&&graphics.level!=='ultra'&&
+  if((mobile||settings.graphics!=='auto')&&graphics.scale<=1&&graphics.level!=='high'&&graphics.level!=='ultra'&&
      !graphics.optics&&!graphics.refraction&&!graphics.fog&&!graphics.clouds&&
      !graphics.bloom&&graphics.ambientOcclusion==='off'&&graphics.globalIllumination==='off')
     return settings;
