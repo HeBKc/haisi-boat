@@ -335,7 +335,7 @@ async function run(){
   assert(outcome.launched,outcome.notice);
   await waitFor('qaWorld.trial?.time>.1');
   assert.equal(await evaluate('qaWorld.renderer.getContext().isContextLost()'),false);
-  await shot('pc-trial');
+  console.log('The launch button entered sea mode and simulation time advanced.');
   assert.deepEqual(errors,[]);
   return;
  }
