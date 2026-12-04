@@ -41,7 +41,7 @@ export async function openProjectStorage(key) {
     // A readable legacy copy can still be opened. Keep it intact when a
     // blocked or unreadable IndexedDB may contain a newer project.
     if (database || error instanceof StorageBlocked || error?.name === 'VersionError')
-      return {read: legacy.read, write: () => { throw error; }};
+      return {read: legacy.read, writable: false, write: () => { throw error; }};
     return legacy;
   }
   database.onversionchange = () => database.close();

@@ -288,6 +288,7 @@ async function run(){
   await grab();
   assert.equal(await evaluate('qaWorld.terrain.stats.error'),'QA terrain worker unavailable');
   assert.equal(await evaluate('qaWorld.terrain.stats.pending'),0);
+  assert.match(await evaluate('document.querySelector("#save-state").textContent'),/存档暂不可写/);
   await evaluate(`(()=>{
    const input=document.querySelector('#design-name');
    input.value='QA blocked storage';
