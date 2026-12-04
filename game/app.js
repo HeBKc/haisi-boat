@@ -625,6 +625,6 @@ const menu=installGameMenu({lesson:lessonId,inTrial:()=>!!trial,settings:()=>set
  }
  resumeFromMenu=null;
 },blueprints});
-commit();
+$('#undo').disabled=!history.past.length;$('#redo').disabled=!history.future.length;
 if(!lessonId&&!workshop&&!entry.has('qa')&&!entry.has('play'))menu.open();
 $('#loading').remove();}catch(err){console.error(err);$('#loading p').textContent=renderStartupMessage('三维船坞',err);}

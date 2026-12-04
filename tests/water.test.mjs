@@ -7,7 +7,7 @@ import { buildWaterAtlas, oceanAxis, oceanBoundary, liquidBoundary, waterAtlasCh
 import { openingFlow, rangedOpeningFlow, wave, waveTerms } from '../game/water-waves.js';
 import { floodTimber, timberSurface, transferSeams } from '../game/timber-flood.js';
 import { spectralFrame, spectralHeight, spectralSampler, spectralSize, significantWaveHeight, maxWindSpeed } from '../game/spectral-ocean.js';
-import {navigationEnvironment,terrariumHeight,meanNavigationWind} from '../game/navigation-environment.js';
+import {NavigationDepth,navigationEnvironment,terrariumHeight,meanNavigationWind} from '../game/navigation-environment.js';
 import {NavigationVoyage} from '../game/navigation-model.js';
 
 test('navigation uses one mean wind and preserves negative DEM bathymetry',()=>{
@@ -21,6 +21,30 @@ test('navigation uses one mean wind and preserves negative DEM bathymetry',()=>{
   const value=height+32768,i=(y*256+x)*4;pixels[i]=Math.floor(value/256);pixels[i+1]=value%256;
  }
  assert.equal(terrariumHeight(pixels,.5,.5),-110);
+});
+
+test('a failed navigation DEM manifest can be retrieved on the next lookup',async t=>{
+ let requests=0;
+ t.mock.method(globalThis,'fetch',async()=>++requests===1?{ok:false}:{ok:true,json:async()=>({tiles:[]})});
+ const sampler=new NavigationDepth();
+ await assert.rejects(sampler.sample({lat:0,lon:0}),/DEM manifest/);
+ assert.equal((await sampler.sample({lat:0,lon:0})).depth,30);
+ assert.equal(requests,2);
+});
+
+test('navigation uses a lower resolution DEM when the detailed tile fails',async t=>{
+ const sampler=new NavigationDepth();
+ const pixels=new Uint8ClampedArray(256*256*4);
+ for(let i=0;i<pixels.length;i+=4){pixels[i]=127;pixels[i+1]=216;}
+ sampler.manifest=Promise.resolve({tiles:[
+  {file:'detail.webp',z:12,x:2048,y:2048},
+  {file:'coarse.webp',z:10,x:512,y:512},
+ ]});
+ sampler.cache.set('coarse.webp',Promise.resolve(pixels));
+ t.mock.method(globalThis,'fetch',async()=>({ok:false}));
+ const result=await sampler.sample({lat:0,lon:0});
+ assert.equal(result.depth,40);
+ assert.equal(await sampler.cache.get('detail.webp'),null);
 });
 
 test('extending the ocean to 45 km retains visible middle-distance wave geometry',()=>{

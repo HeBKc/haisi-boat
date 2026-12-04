@@ -32,7 +32,7 @@ function applyNavigationGraphics(){
  toggle.setAttribute('aria-pressed',String(nightNavigation));
  toggle.textContent=nightNavigation?'白天':'夜航';
 }
-let depthPending=false,depthAt=null;
+let depthPending=null,depthAt=null;
 const visualWavePosition={x:0,z:0};
 const seaStatus=document.createElement('p');seaStatus.id='nav-sea-environment';
 $('#nav-current').after(seaStatus);
@@ -45,12 +45,14 @@ chartCredit.textContent=chartSourceText+'。本图只显示局部自然岸线，
 chart.after(chartCredit);
 function updateDepth(){
  if(depthPending||depthAt&&Math.hypot(voyage.east-depthAt.east,voyage.north-depthAt.north)<.5)return;
- const point={east:voyage.east,north:voyage.north};depthPending=true;
- depthSampler.sample(unproject(point)).then(sample=>{
-  depthAt=point;seaEnvironment.seaDepth=sample.depth;
+ const point={east:voyage.east,north:voyage.north};depthPending=point;
+ depthSampler.sample(unproject(point)).catch(()=>({
+  depth:30,source:'海底地形读取失败，回退教学水深 30 m',
+ })).then(sample=>{
+  if(depthPending!==point)return;
+  depthPending=null;depthAt=point;seaEnvironment.seaDepth=sample.depth;
   seaStatus.textContent='FFT 海面 · 水深约 '+sample.depth+' m · '+sample.source+' · 平均风 '+meanNavigationWind.speed+' m/s';
- }).catch(()=>{depthAt=point;seaEnvironment.seaDepth=30;seaStatus.textContent='FFT 海面 · 海底地形读取失败，回退教学水深 30 m · 平均风 8 m/s';})
- .finally(()=>{depthPending=false;});
+ });
 }
 const launch=document.createElement('button');
 launch.id='nav-start';launch.textContent='启航';$('.helm').prepend(launch);
@@ -156,7 +158,8 @@ function showReport(){
 }
 function restart(){
  voyage=new NavigationVoyage($('#nav-mode').value);finished=false;review=false;measurePoints=[];
- visualWavePosition.x=visualWavePosition.z=0;depthAt=null;
+ visualWavePosition.x=visualWavePosition.z=0;depthPending=depthAt=null;
+ seaEnvironment.seaDepth=30;
  $('#nav-log').replaceChildren();$('#nav-measurement').textContent='点选海图上的起点与终点';
  $('#nav-current').textContent='收帆至 5% 以下，观察漂浮物可估计流向。';
  launch.disabled=false;launch.hidden=false;
