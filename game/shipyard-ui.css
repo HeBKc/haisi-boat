@@ -367,3 +367,16 @@ body.night-interface dialog.game-menu {
   border-color: var(--line);
 }
 body.night-interface .navigation-entry { background: #223149; }
+
+.world-recovery-status {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  z-index: 5;
+  margin: 0;
+  padding: .8rem 1.1rem;
+  border-radius: .4rem;
+  background: #183239;
+  color: #f5eedb;
+  pointer-events: none;
+}

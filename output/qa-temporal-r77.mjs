@@ -302,6 +302,46 @@ async function run(){
   console.log('Boat editing and sea trial work when IndexedDB is blocked and the terrain worker cannot start.');
   return;
  }
+ if(process.env.HAISI_QA_CONTEXT_LOSS==='1'){
+  await call('Emulation.setDeviceMetricsOverride',{width:420,height:380,deviceScaleFactor:1,mobile:false});
+  await goto('/home.html');await waitFor('location.pathname==="/home.html" && document.readyState==="complete"');
+  const preset=process.env.HAISI_QA_CONTEXT_PRESET??'low';
+  const activeLoss=process.env.HAISI_QA_CONTEXT_ACTIVE==='1';
+  await evaluate(`localStorage.setItem('haisi-settings-v1',JSON.stringify({graphics:${JSON.stringify(preset)},fps:30}));`);
+  await goto('/?play=1&qa=1');await waitFor('!document.querySelector("#loading")');await grab();
+  if(activeLoss){
+   await launchFFT();
+   await waitFor('!!document.querySelector("#throttle") && qaWorld.trial?.time>.05');
+  }
+  await evaluate(`(()=>{
+   const draw=qaWorld.checkWebGLFrame;
+   const extension=qaWorld.renderer.getContext().getExtension('WEBGL_lose_context');
+   if(!extension)throw new Error('WEBGL_lose_context unavailable');
+   const lose=()=>{
+    qaWorld.renderer.domElement.addEventListener('webglcontextlost',()=>{
+     window.qaLossObserved=true;
+     setTimeout(()=>extension.restoreContext(),400);
+    },{once:true});
+    extension.loseContext();
+   };
+   if(${activeLoss}){
+    window.qaTrialBeforeLoss=qaWorld.trial;
+    lose();
+   }else qaWorld.checkWebGLFrame=function(){
+    this.checkWebGLFrame=draw;
+    lose();
+    return draw.call(this);
+   };
+  })()`);
+  if(!activeLoss)await launchFFT();
+  await waitFor('window.qaLossObserved && !!document.querySelector("#throttle") && qaWorld.trial?.time>.05');
+  await waitFor('qaWorld.recoveryStatus.hidden && qaWorld.graphics.scale===.5');
+  assert(await evaluate('!qaWorld.renderer.getContext().isContextLost() && qaWorld.renderer.info.render.calls>0'));
+  if(activeLoss)assert(await evaluate('qaWorld.trial===window.qaTrialBeforeLoss'));
+  await shot('trial-context-restored');
+  console.log(JSON.stringify({preset,activeLoss,restored:true}));
+  return;
+ }
  if(recovery){
   await call('Emulation.setDeviceMetricsOverride',{width:400,height:370,deviceScaleFactor:1,mobile:false});
   await goto('/home.html');await waitFor('location.pathname==="/home.html" && document.readyState==="complete"');
