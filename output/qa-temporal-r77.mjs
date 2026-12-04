@@ -11,6 +11,8 @@ const software=process.env.HAISI_QA_SOFTWARE==='1';
 const temporalHigh=process.env.HAISI_QA_TEMPORAL_HIGH==='1';
 const graphicsRevision=process.env.HAISI_QA_R81==='1';
 const seaLighting=process.env.HAISI_QA_R83==='1';
+const recovery=process.env.HAISI_QA_RENDERER_RECOVERY;
+assert(!recovery||['slow-webgl','gpu-failure','gpu-core','gpu-emergency'].includes(recovery),'Unknown renderer recovery scenario');
 const glOnly=process.env.HAISI_QA_WEBGL==='1';
 const benchmark=process.env.HAISI_QA_BENCHMARK==='1';
 const temporalEngine=process.env.HAISI_QA_TEMPORAL_ENGINE??'pmndrs';
@@ -265,6 +267,85 @@ async function run(){
 })()`);
  const launchFFT=()=>evaluate(`document.querySelector('#launch').click();document.querySelector('#launch-wind').value='23';document.querySelector('#launch-model').value='spectrum';document.querySelector('#confirm-launch').click();`);
  await call('Runtime.enable');await call('Page.enable');await call('Log.enable');
+ if(recovery){
+  await call('Emulation.setDeviceMetricsOverride',{width:400,height:370,deviceScaleFactor:1,mobile:false});
+  await goto('/home.html');await waitFor('location.pathname==="/home.html" && document.readyState==="complete"');
+  await evaluate(`localStorage.setItem('haisi-settings-v1',JSON.stringify({
+    graphics:'low',scale:.5,waterEffects:'low',fps:30,effects:false,upscale:${JSON.stringify(recovery==='slow-webgl'?'off':'balanced')},
+    temporalTrial:${recovery!=='slow-webgl'},temporalEngine:'pmndrs'
+  }))`);
+  await goto('/?play=1&qa=1');await waitFor('!document.querySelector("#loading")');await grab();await offscreen();
+  if(recovery!=='slow-webgl'){
+   assert(await evaluate('(async()=>Boolean(await navigator.gpu.requestAdapter()))()'));
+  }
+  if(recovery==='gpu-emergency'){
+   await evaluate(`(()=>{
+    const render=qaWorld.renderWebGL;
+    qaWorld.renderWebGL=function(){
+     if(this.checkingTrialGraphics)throw new Error('QA simulated WebGL scene failure');
+     return render.call(this);
+    };
+   })()`);
+  }else if(recovery==='gpu-core'){
+   // A browser can expose a functional core adapter while rejecting the
+   // compatibility profile the vendored Three.js would request by default.
+   await evaluate(`(()=>{
+    const gpu=navigator.gpu,request=gpu.requestAdapter.bind(gpu);
+    gpu.requestAdapter=options=>options?.featureLevel==='compatibility'?Promise.resolve(null):request(options);
+   })()`);
+  }else await evaluate(`(()=>{
+   const render=qaWorld.renderWebGL;
+   qaWorld.renderWebGL=function(){
+    if(this.checkingTrialGraphics){
+     const finish=performance.now()+66;
+     while(performance.now()<finish){}
+     window.qaSlowWebGL=(window.qaSlowWebGL??0)+1;
+    }
+    return render.call(this);
+   };
+   if(${recovery==='gpu-failure'}){
+    qaWorld.createTemporalTrial=async engine=>{
+     window.qaRejectedEngine=engine;
+     throw new Error('QA simulated WebGPU device initialization failure');
+    };
+   }
+  })()`);
+  await launchFFT();
+  const failure='document.querySelector("#notice").textContent.includes("无法启动试航")';
+  await waitFor(`!!document.querySelector("#throttle") || ${failure}`);
+  const status=await evaluate(`({
+    launched:Boolean(document.querySelector("#throttle")),
+    notice:document.querySelector("#notice").textContent,
+    level:qaWorld.graphics.level,scale:qaWorld.graphics.scale,
+    initialized:qaWorld.temporalTrial?.engine??null,webgpuVisible:qaWorld.temporalTrial?.canvas.hidden===false,
+    slowDraws:window.qaSlowWebGL??0,rejectedEngine:window.qaRejectedEngine??null
+  })`);
+  assert(status.launched,JSON.stringify({scenario:recovery,...status,errors,rendererWarnings}));
+  if(recovery==='gpu-core'||recovery==='gpu-emergency'){
+   await waitFor('qaWorld.temporalTrial?.engine==="pmndrs" && !qaWorld.temporalTrial.canvas.hidden');
+   await captureTrial('renderer-recovery-gpu');
+  }else{
+   assert.equal(status.level,'low');
+   assert.equal(status.scale,.5);
+   assert(!status.webgpuVisible);
+   assert(status.slowDraws>0,'must exercise slow WebGL preflight');
+   if(recovery==='gpu-failure'){
+    await waitFor('window.qaRejectedEngine==="pmndrs" && qaWorld.unavailableTemporalEngines?.has("pmndrs")');
+    await evaluate("document.querySelector('#game-menu-open').click();document.querySelector('[data-menu-tab=settings]').click()");
+    assert.match(await evaluate("document.querySelector('[data-temporal-help]').textContent"),/本次使用 WebGL/);
+    await evaluate("document.querySelector('[data-menu-action=resume]').click()");
+   }
+  }
+  await waitFor('qaWorld.trial?.time>.035');
+  const finalState=await evaluate(`({
+   engine:qaWorld.temporalTrial?.engine??null,
+   webgpuVisible:qaWorld.temporalTrial?.canvas.hidden===false,
+   trialTime:qaWorld.trial.time
+  })`);
+  console.log(JSON.stringify({scenario:recovery,...status,...finalState,errors,rendererWarnings}));
+  assert.deepEqual(errors,[]);
+  return;
+ }
  if(benchmark){
   if(!attachedPort){
    await call('Emulation.setDeviceMetricsOverride',{width:430,height:740,deviceScaleFactor:2,mobile:true});
