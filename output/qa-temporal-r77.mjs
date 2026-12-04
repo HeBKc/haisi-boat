@@ -267,6 +267,41 @@ async function run(){
 })()`);
  const launchFFT=()=>evaluate(`document.querySelector('#launch').click();document.querySelector('#launch-wind').value='23';document.querySelector('#launch-model').value='spectrum';document.querySelector('#confirm-launch').click();`);
  await call('Runtime.enable');await call('Page.enable');await call('Log.enable');
+ if(process.env.HAISI_QA_STORAGE_TERRAIN==='1'){
+  await call('Emulation.setDeviceMetricsOverride',{width:450,height:400,deviceScaleFactor:1,mobile:false});
+  await call('Page.addScriptToEvaluateOnNewDocument',{source:`
+   const WorkerBeforeFailure=window.Worker;
+   window.Worker=class extends WorkerBeforeFailure {
+    constructor(url,options){
+     if(String(url).endsWith('/terrain-worker.js'))throw new Error('QA terrain worker unavailable');
+     super(url,options);
+    }
+   };
+   indexedDB.open=()=>{
+    const request={};
+    queueMicrotask(()=>request.onblocked());
+    return request;
+   };
+  `});
+  await goto('/?play=1&qa=1');
+  await waitFor('!document.querySelector("#loading")');
+  await grab();
+  assert.equal(await evaluate('qaWorld.terrain.stats.error'),'QA terrain worker unavailable');
+  assert.equal(await evaluate('qaWorld.terrain.stats.pending'),0);
+  assert.match(await evaluate('document.querySelector("#save-state").textContent'),/存档暂不可写/);
+  await evaluate(`(()=>{
+   const input=document.querySelector('#design-name');
+   input.value='QA blocked storage';
+   input.dispatchEvent(new Event('change',{bubbles:true}));
+  })()`);
+  await waitFor('document.querySelector("#save-state").textContent.includes("保存失败")');
+  assert.equal(await evaluate('localStorage.getItem("haisi-sandbox-v2-qa")'),null);
+  await launchFFT();
+  await waitFor('!!document.querySelector("#throttle") && qaWorld.trial?.time>.035');
+  assert.deepEqual(errors,[]);
+  console.log('Boat editing and sea trial work when IndexedDB is blocked and the terrain worker cannot start.');
+  return;
+ }
  if(recovery){
   await call('Emulation.setDeviceMetricsOverride',{width:400,height:370,deviceScaleFactor:1,mobile:false});
   await goto('/home.html');await waitFor('location.pathname==="/home.html" && document.readyState==="complete"');

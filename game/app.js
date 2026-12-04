@@ -42,6 +42,7 @@ if(STORE_KEY.endsWith('-qa'))document.title+=' · 隔离验证';
 let design,saved=[],reports=[],lessonSeed,lessonUI,comparison;
 let settings=loadPreferences(),trialStep=1/60,trialBudget=24;
 const projectStorage=lessonId?null:await openProjectStorage(STORE_KEY);
+if(projectStorage?.writable===false)$('#save-state').textContent='存档暂不可写，可导出备份';
 function readBlueprint(data){
  try{return restoreHistoricalSource(validateDesign(data));}catch{return null;}
 }
@@ -625,6 +626,6 @@ const menu=installGameMenu({lesson:lessonId,inTrial:()=>!!trial,settings:()=>set
  }
  resumeFromMenu=null;
 },blueprints});
-commit();
+$('#undo').disabled=!history.past.length;$('#redo').disabled=!history.future.length;
 if(!lessonId&&!workshop&&!entry.has('qa')&&!entry.has('play'))menu.open();
 $('#loading').remove();}catch(err){console.error(err);$('#loading p').textContent=renderStartupMessage('三维船坞',err);}

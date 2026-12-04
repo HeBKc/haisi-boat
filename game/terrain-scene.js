@@ -14,11 +14,16 @@ export class TerrainScene {
   this.colliders=new Map();this.near=new Set();this.seaDepth=0;
   this.stats={active:0,pending:0,cache:0,missing:0,error:''};
   this.material=new T.MeshStandardMaterial({vertexColors:true,roughness:1});
-  this.worker=new Worker(new URL('./terrain-worker.js',import.meta.url),{type:'module'});
+  try{
+   this.worker=new Worker(new URL('./terrain-worker.js',import.meta.url),{type:'module'});
+  }catch(error){this.stopWorker(error.message);return;}
   this.worker.onmessage=({data})=>{
    if(data.type==='ready'){this.ready=true;return;}
    const job=this.pending.get(data.id);this.pending.delete(data.id);
-   if(data.type==='error'){this.stats.error=data.message;this.pump();return;}
+   if(data.type==='error'){
+    if(data.id==null){this.stopWorker(data.message);return;}
+    this.stats.error=data.message;this.pump();return;
+   }
    if(job&&this.wanted.get(job.key)===job.segments&&job.seaDepth===this.seaDepth){
     const previous=this.patches.get(job.key);
     if(previous)this.removePatch(job.key,previous);
@@ -31,8 +36,16 @@ export class TerrainScene {
    this.stats.active=this.patches.size;this.stats.missing=[...this.patches.values()].reduce((sum,node)=>sum+(node.userData.missing||0),0);
    this.stats.pending=this.pending.size;this.pump();
   };
-  this.worker.onerror=()=>{this.stats.error='DEM worker unavailable';};
-  this.worker.postMessage({type:'init'});
+  this.worker.onerror=()=>this.stopWorker('DEM worker unavailable');
+  this.worker.onmessageerror=()=>this.stopWorker('DEM worker reply unreadable');
+  try{this.worker.postMessage({type:'init'});}
+  catch(error){this.stopWorker(error.message);}
+ }
+ stopWorker(message){
+  this.worker?.terminate();
+  this.worker=null;this.ready=false;
+  this.jobs.length=0;this.pending.clear();
+  this.stats.pending=0;this.stats.error=message;
  }
  setTrial(trial){
   if(this.trial===trial)return;
@@ -94,7 +107,9 @@ export class TerrainScene {
  pump(){
   while(this.pending.size<2&&this.jobs.length){
    const job=this.jobs.shift();if(this.wanted.get(job.key)!==job.segments)continue;
-   const id=++this.serial;this.pending.set(id,job);this.worker.postMessage({id,...job});
+   const id=++this.serial;this.pending.set(id,job);
+   try{this.worker.postMessage({id,...job});}
+   catch(error){this.stopWorker(error.message);return;}
   }
   this.stats.pending=this.pending.size;
  }
