@@ -10,14 +10,18 @@ export function requestsTemporalTrial(settings){
     (settings.upscale!=='nativeAA'||settings.temporalEngine!=='pmndrs');
 }
 
+export function recoveryGraphics(settings){
+  return {...applyGraphicsPreset(settings,'low'),scale:.5,fps:30,effects:false,
+    colorGrade:settings.colorGrade,waterClarity:settings.waterClarity};
+}
+
 export async function selectTrialGraphics(settings,mobile,check,onFallback){
   const original=effectiveGraphics(settings,mobile);
   const levels=Object.keys(graphicsPresets);
   const candidates=[settings];
   for(const level of levels.slice(0,levels.indexOf(original.level)+1).reverse()){
-    const preset=applyGraphicsPreset(settings,level);
-    candidates.push({...preset,colorGrade:settings.colorGrade,waterClarity:settings.waterClarity,
-      ...(level==='low'?{effects:false,fps:30,scale:.5}:{})});
+    const preset=level==='low'?recoveryGraphics(settings):applyGraphicsPreset(settings,level);
+    candidates.push({...preset,colorGrade:settings.colorGrade,waterClarity:settings.waterClarity});
   }
 
   const tested=new Set();

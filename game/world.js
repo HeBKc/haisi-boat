@@ -2,7 +2,7 @@ import {TerrainScene} from './terrain-scene.js';
 import {buildDock} from './dock-scene.js';
 import * as T from 'three';
 import {verifyTemporalEngine} from './graphics-capabilities.js';
-import {GraphicsCheckTimeout,selectTrialGraphics,withGraphicsDeadline} from './trial-graphics.js';
+import {GraphicsCheckTimeout,recoveryGraphics,selectTrialGraphics,withGraphicsDeadline} from './trial-graphics.js';
 import {createWebGLRenderer} from './webgl-startup.js';
 import {addSeaBeacon,updateSeaBeacons} from './sea-beacons.js';
 import {updateBoatLights} from './boat-lights.js';
@@ -65,6 +65,9 @@ export class ShipWorld{
    this.ignoreClick=performance.now()+180;
   });
   this.renderer.domElement.addEventListener('contextmenu',e=>e.preventDefault());new ResizeObserver(()=>this.resize()).observe(host);this.clock=new T.Clock();this.env={wave:.25,wind:9,windAngle:120};this.showCG=false;this.follow=true;this.cgMarker=new T.Group();mesh(new T.SphereGeometry(.16,12,8),new T.MeshBasicMaterial({color:'#f4d57f',depthTest:false}),this.cgMarker);for(let i=0;i<3;i++){const a=[0,0,0],b=[0,0,0];a[i]=-.45;b[i]=.45;tube(this.cgMarker,[a,b],.016,new T.MeshBasicMaterial({color:'#f4d57f',depthTest:false}));}this.boat.add(this.cgMarker);this.cgMarker.visible=false;
+  const canvas=this.renderer.domElement;
+  canvas.addEventListener('webglcontextlost',event=>this.loseWebGL(event));
+  canvas.addEventListener('webglcontextrestored',()=>this.restoreWebGL());
   this.damageGroup=new T.Group();this.boat.add(this.damageGroup);this.setQuality(defaultPreferences);this.animate();
  }
  previewDamage(){this.boat.updateMatrixWorld(true);const hits=this.ray.intersectObjects([this.hullNode,...this.partNodes.values()],true).filter(h=>{let n=h.object;while(n){if(!n.visible)return false;n=n.parent;}return true;});if(!hits[0]){this.events.damagePreview?.(null);return;}const p=hits[0].point,owner=hits[0].object.userData.partId||HULL,depth=wave(p.x,p.z,this.trial.time,this.trial.environment)-p.y;this.events.damagePreview?.({depth,owner,local:this.trial.designPoint(p.toArray(),owner)});}
@@ -257,6 +260,56 @@ gl_FragColor=vec4(c,1.);
  }
  drawTimberVolume(result,enabled){if(this.timberPreview){disposeGroup(this.timberPreview);this.timberPreview=null;}if(!enabled||this.trial)return;const group=new T.Group();this.timberPreview=group;this.boat.add(group);for(const c of result.chambers){const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.Float32BufferAttribute(c.surface,3));const shell=mesh(geometry,new T.MeshBasicMaterial({color:'#70c4bd',side:T.DoubleSide,transparent:true,opacity:.22,depthTest:false,depthWrite:false}),group);shell.renderOrder=45;for(const p of c.rim){const mark=mesh(new T.SphereGeometry(.055,7,5),new T.MeshBasicMaterial({color:'#e4bc68',depthTest:false}),group,p);mark.renderOrder=46;}}}
  setQuality(settings,mobile){applyWorldQuality(this,settings,mobile);}
+ loseWebGL(event){
+  event.preventDefault();
+  this.webglLost=true;
+  this.awaitingRecoveryFrame=false;
+  this.recoveryFrameSubmitted=false;
+  this.webglFence=null;
+  this.temporalTrialPending=null;
+  this.releaseTemporalTrial();
+  if(!this.recoveryStatus){
+   this.recoveryStatus=document.createElement('p');
+   this.recoveryStatus.className='world-recovery-status';
+   this.recoveryStatus.setAttribute('role','status');
+   this.host.append(this.recoveryStatus);
+  }
+  this.recoveryStatus.textContent='图形设备已中断，正在恢复画面。';
+  this.recoveryStatus.hidden=false;
+ }
+ restoreWebGL(){
+  this.webglLost=false;
+  this.viewportLimit=null;
+  this.renderer.setRenderTarget(null);
+  this.setQuality(recoveryGraphics(this.qualitySettings));
+  this.renderAt=undefined;
+  this.awaitingRecoveryFrame=true;
+ }
+ pollWebGLFrame(){
+  if(!this.webglFence)return true;
+  const gl=this.renderer.getContext();
+  const status=gl.clientWaitSync(this.webglFence,0,0);
+  if(status===gl.TIMEOUT_EXPIRED)return false;
+  gl.deleteSync(this.webglFence);
+  this.webglFence=null;
+  if(status!==gl.WAIT_FAILED)return true;
+  if(gl.isContextLost())this.webglLost=true;
+  return false;
+ }
+ queueWebGLFrame(){
+  const gl=this.renderer.getContext();
+  if(gl.isContextLost())return;
+  this.webglFence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
+  gl.flush();
+ }
+ async waitForTrialFrame(signal){
+  const start=performance.now();
+  while(this.webglLost||this.renderer.getContext().isContextLost()||!this.pollWebGLFrame()){
+   signal.throwIfAborted();
+   if(performance.now()-start>15000)throw new GraphicsCheckTimeout('图形设备未能完成画面');
+   await new Promise(resolve=>setTimeout(resolve,16));
+  }
+ }
  recordTemporalFailure(engine,error){
   this.unavailableTemporalEngines??=new Set();
   this.unavailableTemporalEngines.add(engine);
@@ -295,19 +348,31 @@ gl_FragColor=vec4(c,1.);
   this.checkingTrialGraphics=true;
   try{
    this.temporalTrial?.hide();
-   const result=await selectTrialGraphics(settings,this.mobileGraphics,(candidate,graphics)=>{
+   if(!this.webglFence)this.queueWebGLFrame();
+   const result=await selectTrialGraphics(settings,this.mobileGraphics,async(candidate,graphics)=>{
+    // Retire the dock or previous candidate's last GPU frame before allocating
+    // the sea-trial targets. During the wait the launch dialog stays usable.
+    await this.waitForTrialFrame(signal);
+    if(this.awaitingRecoveryFrame)candidate=recoveryGraphics(candidate);
     signal.throwIfAborted();
     try{
      if(this.trial!==trial)this.setTrial(trial,candidate);
      else this.setQuality(candidate);
-     this.checkWebGLFrame();
+     try{this.checkWebGLFrame();}
+     catch(error){if(!this.renderer.getContext().isContextLost())throw error;}
+     await this.waitForTrialFrame(signal);
+     if(this.awaitingRecoveryFrame){
+      this.checkWebGLFrame();
+      await this.waitForTrialFrame(signal);
+     }
      return null;
     }catch(error){
      console.warn('试航画质检测失败',graphics.level,error);
      return error?.message||'无法提交首帧';
     }
    },onFallback);
-   if(result.settings)return result;
+   if(result.settings)return this.awaitingRecoveryFrame?{...result,
+    settings:this.qualitySettings,recovered:true}:result;
 
    // A failed WebGL scene does not prevent an enabled WebGPU scene from
    // starting, but in this case wait for a valid frame before leaving setup.
@@ -356,7 +421,7 @@ gl_FragColor=vec4(c,1.);
    for(let i=0;i<12&&gl.getError()!==gl.NO_ERROR;i++){}
    this.updateRenderScene();
    this.renderWebGL();
-   gl.flush();
+   this.queueWebGLFrame();
    const error=gl.getError();
    if(shaderError)throw shaderError;
    if(gl.isContextLost())throw Error('上下文已丢失');
@@ -415,7 +480,8 @@ gl_FragColor=vec4(c,1.);
   if(gl.isContextLost())return;
   this.viewportLimit??=gl.getParameter(gl.MAX_VIEWPORT_DIMS);
   const max=this.renderer.capabilities.maxTextureSize;
-  const scale=Math.min(this.graphics?.scale||1,Math.sqrt(9000000/(w*h)),
+  const pixelBudget=this.graphics?.level==='ultra'?4000000:3000000;
+  const scale=Math.min(this.graphics?.scale||1,Math.sqrt(pixelBudget/(w*h)),
    Math.min(max,this.viewportLimit[0])/w,Math.min(max,this.viewportLimit[1])/h);
   // Assigning canvas dimensions clears its contents, even at the same size.
   if(w!==this.viewportWidth||h!==this.viewportHeight||scale!==this.renderer.getPixelRatio()){
@@ -429,14 +495,33 @@ gl_FragColor=vec4(c,1.);
  animate(timestamp=performance.now()){
   requestAnimationFrame(next=>this.animate(next));
   const dt=Math.min(this.clock.getDelta(),.1);
-  if(this.draftViewOpen||this.checkingTrialGraphics)return;
+  if(this.draftViewOpen||this.checkingTrialGraphics||this.webglLost||this.renderer.getContext().isContextLost())return;
+  if(this.awaitingRecoveryFrame){
+   if(!this.pollWebGLFrame())return;
+   this.updateRenderScene();
+   this.renderWebGL();
+   if(this.renderer.getContext().isContextLost())return;
+   this.queueWebGLFrame();
+   this.awaitingRecoveryFrame=false;
+   this.recoveryFrameSubmitted=true;
+   return;
+  }
+  if(this.recoveryFrameSubmitted){
+   if(!this.pollWebGLFrame())return;
+   this.recoveryFrameSubmitted=false;
+   this.recoveryStatus.hidden=true;
+   this.events.graphicsRecovered?.(this.qualitySettings);
+  }
   this.elapsed=(this.elapsed||0)+dt;
   this.events.frame?.(dt);
   const next=nextRenderTime(timestamp,this.renderAt,this.graphics.fps);
   if(next===null)return;
   this.renderAt=next;
   this.updateRenderScene();
-  if(!this.tryTemporalTrial(timestamp))this.renderWebGL();
+  if(!this.tryTemporalTrial(timestamp)&&this.pollWebGLFrame()){
+   this.renderWebGL();
+   if(this.trial)this.queueWebGLFrame();
+  }
  }
  updateRenderScene(){
   if(this.buildSite?.root.visible)this.buildSite.update(this.elapsed);
