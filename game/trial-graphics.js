@@ -15,6 +15,22 @@ export function recoveryGraphics(settings){
     colorGrade:settings.colorGrade,waterClarity:settings.waterClarity};
 }
 
+export function initialTrialGraphics(settings,mobile){
+  const graphics=effectiveGraphics(settings,mobile);
+  if(graphics.scale<=1&&graphics.level!=='high'&&graphics.level!=='ultra'&&
+     !graphics.optics&&!graphics.refraction&&!graphics.fog&&!graphics.clouds&&
+     !graphics.bloom&&graphics.ambientOcclusion==='off'&&graphics.globalIllumination==='off')
+    return settings;
+  return trialGraphicsStep(settings,'low');
+}
+
+export function trialGraphicsStep(settings,level){
+  const preset=level==='low'?recoveryGraphics(settings):applyGraphicsPreset(settings,level);
+  return {...preset,colorGrade:settings.colorGrade,waterClarity:settings.waterClarity,
+    ...(requestsTemporalTrial(settings)?{temporalTrial:true,
+      temporalEngine:settings.temporalEngine,upscale:settings.upscale}: {})};
+}
+
 export async function selectTrialGraphics(settings,mobile,check,onFallback){
   const original=effectiveGraphics(settings,mobile);
   const levels=Object.keys(graphicsPresets);
