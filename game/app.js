@@ -383,6 +383,7 @@ async function launchPreparedTrial(){
   settings=result.requestedSettings??result.settings;
   const fallback=result.recovered?'图形设备已恢复，本次使用流畅画质。':
     result.webgpu?'本次使用 WebGPU 进入试航。':
+    result.gpuFailure?'WebGPU 首帧未通过，本次使用 WebGL。':
     result.reason?'原画质绘制失败，本次使用「'+trialQualityLabel(world.graphics)+'」。':
     result.settings!==settings?'已进入试航，正在根据当前设备调节画质。':'';
   dialog.close();
@@ -609,7 +610,6 @@ const menu=installGameMenu({lesson:lessonId,inTrial:()=>!!trial,settings:()=>set
   return world.temporalTrial.engine===settings.temporalEngine?'当前试航使用 WebGPU 时域渲染。':'当前试航使用 WebGPU 兼容算法。';
  const unavailable=world.unavailableTemporalEngines;
  if(unavailable?.has(settings.temporalEngine)){
-  if(settings.upscale==='nativeAA')return '所选算法无法绘制，本次使用 WebGL 原生分辨率。';
   if(unavailable.has('pmndrs'))return 'WebGPU 时域算法启动失败，本次使用 WebGL 画面。';
   return '所选算法无法绘制，正在尝试 WebGPU 兼容算法。';
  }

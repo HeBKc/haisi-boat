@@ -1,12 +1,27 @@
 import { fork, spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { homedir } from 'node:os';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const checking = process.argv.includes('--check');
+const compatible = process.argv.includes('--compatible');
+const openChrome = compatible || process.argv.includes('--webgpu');
 const port = 47861;
 const cwd = new URL('.', import.meta.url);
-const build = '0.13-r83-d946e31';
+const build = '0.13-webgpu-lighthouse';
 const host = '127.0.0.1';
 const address = port => `http://${host}:${port}/`;
+const localAppData = process.env.LOCALAPPDATA || path.join(homedir(), 'AppData', 'Local');
+
+function findChrome() {
+  const roots = [process.env.ProgramFiles, process.env['ProgramFiles(x86)'], localAppData].filter(Boolean);
+  for (const root of roots) {
+    const executable = path.join(root, 'Google', 'Chrome', 'Application', 'chrome.exe');
+    if (existsSync(executable)) return executable;
+  }
+  throw new Error('此启动入口需要 Chrome。也可以双击 launch.bat 使用系统默认浏览器。');
+}
 
 async function request(url, path) {
   return fetch(new URL(path, url), {signal: AbortSignal.timeout(1500)});
@@ -22,9 +37,14 @@ async function existingVersion(url) {
 }
 
 function open(url) {
-  const browser = spawn('rundll32.exe', ['url.dll,FileProtocolHandler', url], {windowsHide: true});
-  browser.on('error', () => console.log(url));
-  browser.on('exit', code => {if (code) console.log(url);});
+  const executable = openChrome ? chromePath : 'rundll32.exe';
+  const args = compatible ? ['--use-angle=gl',
+    `--user-data-dir=${path.join(localAppData, 'Haisi-Shipwright', 'CompatibilityProfile')}`,
+    '--no-first-run', url] : openChrome ? [url] : ['url.dll,FileProtocolHandler', url];
+  const browser = spawn(executable, args, {windowsHide: true, stdio: 'ignore'});
+  browser.on('error', error => console.error('无法打开浏览器。', error.message, url));
+  browser.on('exit', code => {if (code) console.error('浏览器退出，返回代码', code, url);});
+  browser.unref();
 }
 
 function waitForPort(child) {
@@ -85,7 +105,7 @@ async function verify(url) {
     ['game/art/navigation-coast.json', 'application/json', 'rings'],
     ['game/navigation.css', 'text/css', '.chart-panel'],
     ['game/scene-color.js', 'text/javascript', 'toneMappings'],
-    ['game/sea-beacons.js', 'text/javascript', 'addSeaBeacon'],
+    ['game/lighthouse.js', 'text/javascript', 'class Lighthouse'],
     ['game/app.js', 'text/javascript', 'import '],
     ['game/trial-setup.js', 'text/javascript', 'showTrialSetup'],
     ['game/spectral-ocean.js', 'text/javascript', 'significantWaveHeight'],
@@ -161,6 +181,15 @@ async function verify(url) {
         throw new Error(`Historical blueprint trial did not pass: ${ship.id} / ${condition}`);
       }
     }
+  }
+}
+
+let chromePath;
+if (!checking && openChrome) {
+  try { chromePath = findChrome(); }
+  catch (error) {
+    console.error(error.message);
+    process.exit(1);
   }
 }
 

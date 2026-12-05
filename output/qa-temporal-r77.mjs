@@ -14,6 +14,7 @@ const seaLighting=process.env.HAISI_QA_R83==='1';
 const recovery=process.env.HAISI_QA_RENDERER_RECOVERY;
 assert(!recovery||['slow-webgl','gpu-failure','gpu-core','gpu-emergency'].includes(recovery),'Unknown renderer recovery scenario');
 const glOnly=process.env.HAISI_QA_WEBGL==='1';
+const desktopTrial=process.env.HAISI_QA_PC_TRIAL==='1';
 const benchmark=process.env.HAISI_QA_BENCHMARK==='1';
 const temporalEngine=process.env.HAISI_QA_TEMPORAL_ENGINE??'pmndrs';
 const expectedEngine=process.env.HAISI_QA_EXPECT_TEMPORAL_ENGINE??temporalEngine;
@@ -28,6 +29,8 @@ await mkdir(artifacts,{recursive:true});
 const linux=process.platform==='linux';
 const chromePath=process.env.CHROME_PATH??(linux?'chromium':'C:/Program Files/Google/Chrome/Application/chrome.exe');
 const browserFlags=linux?['--no-sandbox','--disable-dev-shm-usage']:[];
+if(!desktopTrial||software)browserFlags.push('--enable-unsafe-webgpu','--enable-dawn-features=allow_unsafe_apis');
+if(process.env.HAISI_QA_ANGLE)browserFlags.push('--use-angle='+process.env.HAISI_QA_ANGLE);
 if(software)browserFlags.push('--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-gpu-watchdog');
 if(software&&!glOnly)browserFlags.push('--use-webgpu-adapter=swiftshader');
 if(software&&process.env.HAISI_QA_EXTENDED_LIMITS==='1')browserFlags.push('--disable-dawn-features=tiered_adapter_limits');
@@ -44,7 +47,7 @@ async function run(){
  let debugPort=Number(attachedPort);
  if(!attachedPort){
   chrome=spawn(chromePath,['--headless=new','--remote-debugging-port=0',`--user-data-dir=${profile}`,
-   '--enable-unsafe-webgpu','--enable-dawn-features=allow_unsafe_apis','--no-first-run',...browserFlags,'about:blank'],
+   '--no-first-run',...browserFlags,'about:blank'],
    {windowsHide:true,stdio:'ignore'});
   for(let i=0;i<100&&!debugPort;i++){
    try{debugPort=Number((await readFile(path.join(profile,'DevToolsActivePort'),'utf8')).split('\n')[0]);}catch{await pause(100);}
@@ -75,7 +78,7 @@ async function run(){
   else if(msg.method==='Runtime.consoleAPICalled'&&msg.params.type==='error')recordError(msg.params.args.map(a=>a.value??a.description).join(' '));
   else if(msg.method==='Runtime.consoleAPICalled'&&msg.params.type==='warning'){
    const warning=msg.params.args.map(a=>a.value??a.description).join(' ');
-   if(warning.startsWith('WebGPU temporal sea trial')&&rendererWarnings.length<10)rendererWarnings.push(warning);
+   if(/^(WebGPU temporal sea trial|试航画质检测失败)/.test(warning)&&rendererWarnings.length<10)rendererWarnings.push(warning);
   }
  };
  const call=(method,params={})=>new Promise((resolve,reject)=>{
@@ -267,6 +270,141 @@ async function run(){
 })()`);
  const launchFFT=()=>evaluate(`document.querySelector('#launch').click();document.querySelector('#launch-wind').value='23';document.querySelector('#launch-model').value='spectrum';document.querySelector('#confirm-launch').click();`);
  await call('Runtime.enable');await call('Page.enable');await call('Log.enable');
+ if(process.env.HAISI_QA_LIGHTHOUSE_NODES==='1'){
+  await goto('/home.html');await waitFor('location.pathname==="/home.html" && document.readyState==="complete"');
+  const radiance=await evaluate(`(async()=>{
+   const T=await import('/vendor/webgpu/three.webgpu.js');
+   const {waterMaterial}=await import('/game/temporal-water.js');
+   const renderer=new T.WebGPURenderer({forceWebGL:true});await renderer.init();
+   const spot=new T.SpotLight('#ffe2bb',1100,50,.32,.3,2);
+   spot.position.set(0,5,0);spot.target.position.set(0,0,12);
+   spot.castShadow=true;spot.shadow.mapSize.setScalar(256);spot.shadow.camera.near=.2;
+   const {water,field,reflection}=waterMaterial([spot]);
+   const plane=new T.PlaneGeometry(15,18,4,4).rotateX(-Math.PI/2);
+   plane.setAttribute('previousHeight',new T.Float32BufferAttribute(new Float32Array(25),1));
+   const sea=new T.Mesh(plane,water);sea.position.z=12;sea.receiveShadow=true;
+   const camera=new T.PerspectiveCamera(42,1,.12,100);
+   camera.position.set(0,4,24);camera.lookAt(0,0,12);
+   const blocker=new T.Mesh(new T.BoxGeometry(1.5,3,1.5),new T.MeshStandardMaterial({color:'#6f7678'}));
+   blocker.position.set(0,1.5,9);
+   const scene=new T.Scene();scene.add(sea,spot,spot.target,blocker);
+   const target=new T.RenderTarget(64,64);renderer.shadowMap.enabled=true;
+   const read=async()=>{
+    renderer.setRenderTarget(target);renderer.render(scene,camera);renderer.setRenderTarget(null);
+    const data=await renderer.readRenderTargetPixelsAsync(target,0,0,64,64);
+    return data.reduce((sum,value,index)=>sum+(index%4===3?0:value),0);
+   };
+   try{
+    const lit=await read();blocker.castShadow=true;
+    const shaded=await read();spot.intensity=0;
+    return {lit,shaded,dark:await read()};
+   }finally{
+    spot.dispose();target.dispose();water.dispose();plane.dispose();field.atlas.value.dispose();
+    blocker.geometry.dispose();blocker.material.dispose();
+    reflection.emptyReflection.dispose();renderer.dispose();
+   }
+  })()`);
+  console.log(JSON.stringify({radiance,errors}));
+  assert(radiance.lit>radiance.dark+500&&radiance.lit>radiance.shaded+500);
+  assert.deepEqual(errors,[]);
+  return;
+ }
+ if(process.env.HAISI_QA_LIGHTHOUSE==='1'){
+  await call('Emulation.setDeviceMetricsOverride',{width:software?640:1280,height:software?480:800,deviceScaleFactor:1,mobile:false});
+  await goto('/home.html');await waitFor('location.pathname==="/home.html" && document.readyState==="complete"');
+  await evaluate(`localStorage.setItem('haisi-settings-v1',JSON.stringify({graphics:'low',timeOfDay:'night-sea',colorGrade:'aces',oceanModel:'classic',temporalTrial:${!glOnly},upscale:${JSON.stringify(glOnly?'off':'balanced')}}))`);
+  await goto('/?play=1&qa=1');await waitFor('!document.querySelector("#loading")');await grab();
+  await evaluate("document.querySelector('#launch').click();document.querySelector('#confirm-launch').click()");
+  await waitFor('!!document.querySelector("#throttle") || document.querySelector("#notice").textContent.startsWith("无法启动试航")');
+  assert(await evaluate('!!document.querySelector("#throttle")'),JSON.stringify({notice:await evaluate('document.querySelector("#notice").textContent'),errors,rendererWarnings}));
+  if(!glOnly)await waitFor('qaWorld.temporalTrial?.last && !qaWorld.temporalTrial.canvas.hidden');
+  await evaluate(`(()=>{
+   const w=qaWorld,[tower]=w.lighthouses;
+   w.trial.paused=true;
+   w.camera.position.set(115,18,34);
+   w.controls.target.set(105,12,-8);w.controls.update();
+   for(const item of w.lighthouses)item.speed=0;
+   tower.rotor.rotation.y=.25;
+  })()`);
+  await pause(1500);
+  await shot(glOnly?'lighthouse-webgl':'lighthouse-webgpu');
+  const geometry=await evaluate(`(async()=>{
+   const w=qaWorld,[tower]=w.lighthouses;
+   let glass=0,casters=0;
+   tower.root.traverse(o=>{if(o.isMesh&&o.material.isMeshPhysicalMaterial&&!o.castShadow)glass++;if(o.isMesh&&o.castShadow)casters++;});
+   const before=tower.rotor.rotation.y;tower.speed=.19;tower.update(.5);
+   const delta=tower.rotor.rotation.y-before;tower.speed=0;
+   const {Lighthouse}=await import('/game/lighthouse.js');
+   const temporary=new Lighthouse();w.scene.add(temporary.root);
+   let releases=0;
+   temporary.detail.addEventListener('dispose',()=>releases++);
+   temporary.root.children.find(o=>o.isMesh).geometry.addEventListener('dispose',()=>releases++);
+   temporary.dispose();temporary.dispose();
+   return {glass,casters,delta,root:tower.root.position.toArray(),shadow:tower.spot.shadow.mapSize.x,
+    gpu:!!w.temporalTrial?.last,cleaned:releases===2&&temporary.root.parent===null};
+  })()`);
+  assert(geometry.cleaned&&geometry.glass>=4&&geometry.casters>50&&Math.abs(geometry.delta-.095)<1e-8);
+  assert.deepEqual(geometry.root,[105,4,-8]);
+  assert.equal(geometry.shadow,2048);
+  if(glOnly){
+   const pixels=await evaluate(`(async()=>{
+    const T=await import('three'),w=qaWorld,[tower]=w.lighthouses;
+    const {renderer,camera,scene,water}=w;
+    w.draftViewOpen=true;
+    for(const t of w.lighthouses.slice(1))t.setNight(false);
+    tower.rotor.rotation.y=0;
+    camera.position.set(106,7,130);camera.lookAt(105,0,69);camera.aspect=1.6;camera.updateProjectionMatrix();
+    const block=new T.Mesh(new T.BoxGeometry(2,5,3),new T.MeshStandardMaterial({color:'#aeb7bb',roughness:.24,metalness:.27}));
+    block.position.set(105,2.5,69);block.castShadow=block.receiveShadow=true;
+    scene.add(block);
+    const target=new T.WebGLRenderTarget(640,400),size=new T.Vector2(target.width,target.height);
+    const read=()=>{
+     water.render(target,size);
+     const pixels=new Uint8Array(640*400*4);
+     renderer.readRenderTargetPixels(target,0,0,640,400,pixels);
+     return pixels;
+    };
+    try{
+     tower.spot.intensity=0;tower.spot.castShadow=false;
+     const dark=read();tower.spot.intensity=tower.intensity;
+     const lit=read();tower.spot.castShadow=true;
+     const shadow=read();tower.rotor.rotation.y=Math.PI;tower.spot.castShadow=false;
+     const turned=read();tower.rotor.rotation.y=0;
+     const brightness=(data,i)=>data[i]+data[i+1]+data[i+2];
+     const sample=(x,y,z)=>new T.Vector3(x,y,z).project(camera);
+     const region=(point,radius,match)=>{
+      const cx=Math.round((point.x*.5+.5)*640),cy=Math.round((point.y*.5+.5)*400);
+      let hits=0,largest=0;
+      for(let y=Math.max(0,cy-radius);y<Math.min(400,cy+radius);y++)for(let x=Math.max(0,cx-radius);x<Math.min(640,cx+radius);x++){
+       const change=match((y*640+x)*4);largest=Math.max(largest,change);if(change>8)hits++;
+      }
+      return {hits,largest};
+     };
+     const surface=region(sample(107,0,83),24,i=>brightness(lit,i)-brightness(dark,i));
+     const occlusion=region(sample(105,0,81),30,i=>brightness(lit,i)-brightness(shadow,i));
+     const swept=region(sample(107,0,83),24,i=>brightness(lit,i)-brightness(turned,i));
+     camera.position.set(119,9,47);camera.lookAt(105,2.5,69);
+     tower.spot.castShadow=false;
+     const facing=read();tower.spot.intensity=0;
+     const unlit=read();
+     const pbr=region(sample(105,2.5,67.5),8,i=>brightness(facing,i)-brightness(unlit,i));
+     return {surface,pbr,shadow:occlusion,sweep:swept,shadowMap:!!tower.spot.shadow.map,lost:w.isWebGLLost()};
+    }finally{
+     renderer.setRenderTarget(null);target.dispose();block.removeFromParent();block.geometry.dispose();block.material.dispose();
+    }
+   })()`);
+   console.log(JSON.stringify({geometry,pixels,errors,rendererWarnings}));
+   assert(!pixels.lost&&pixels.shadowMap&&pixels.surface.hits>30&&pixels.pbr.hits>30&&pixels.shadow.hits>12&&pixels.sweep.hits>30);
+   await goto('/navigation.html');
+   await waitFor('location.pathname==="/navigation.html" && !document.querySelector("#nav-loading")');await grab();
+   await evaluate("if(!qaWorld.night)document.querySelector('#nav-night').click()");
+   await waitFor('qaWorld.night && qaWorld.lighthouses.length===3 && qaWorld.lighthouses[0].spot.visible');
+   assert.deepEqual(await evaluate('qaWorld.lighthouses.map(tower=>tower.root.position.toArray())'),[[0,4.7,0],[21,0,-5],[5,0,24]]);
+  }else console.log(JSON.stringify({geometry,errors,rendererWarnings}));
+  assert.deepEqual(errors,[]);
+  assert.deepEqual(rendererWarnings,[]);
+  return;
+ }
  if(process.env.HAISI_QA_STORAGE_TERRAIN==='1'){
   await call('Emulation.setDeviceMetricsOverride',{width:450,height:400,deviceScaleFactor:1,mobile:false});
   await call('Page.addScriptToEvaluateOnNewDocument',{source:`
@@ -302,9 +440,11 @@ async function run(){
   console.log('Boat editing and sea trial work when IndexedDB is blocked and the terrain worker cannot start.');
   return;
  }
- if(process.env.HAISI_QA_PC_TRIAL==='1'){
+ if(desktopTrial){
   const preset=process.env.HAISI_QA_PC_PRESET??'auto';
+  const gpuFirst=process.env.HAISI_QA_PC_GPU==='1';
   const unresponsiveFence=process.env.HAISI_QA_PC_FENCE==='1';
+  const webglOnly=process.env.HAISI_QA_PC_DISABLE_WEBGPU==='1';
   await call('Emulation.setDeviceMetricsOverride',{width:1920,height:1080,deviceScaleFactor:1,mobile:false});
   await goto('/home.html');
   await waitFor('location.pathname==="/home.html" && document.readyState==="complete"');
@@ -312,6 +452,32 @@ async function run(){
   await goto('/?play=1&qa=1');
   await waitFor('location.search.includes("play=1") && !!document.querySelector("#game-menu-open") && !document.querySelector("#loading")');
   await grab();
+  if(gpuFirst){
+   await evaluate("document.querySelector('#game-menu-open').click();document.querySelector('[data-menu-tab=settings]').click()");
+   await waitFor('document.querySelector("[name=temporalTrial]").disabled===false');
+   await waitFor(`!document.querySelector('[name=temporalEngine] option[value=${temporalEngine}]').disabled`);
+   await evaluate(`(()=>{
+    const form=document.querySelector('.game-settings');
+    const select=(key,value)=>{const input=form.elements[key];if(input.type==='checkbox')input.checked=value;else input.value=value;
+      input.dispatchEvent(new Event('change',{bubbles:true}));};
+    select('temporalTrial',true);select('temporalEngine',${JSON.stringify(temporalEngine)});select('upscale','nativeAA');
+    if(form.elements.upscale.value!=='nativeAA'||form.elements.temporalEngine.value!==${JSON.stringify(temporalEngine)})throw Error('requested native WebGPU settings were rejected');
+    document.querySelector('[data-menu-action=resume]').click();
+   })()`);
+  }
+  if(webglOnly)await evaluate(`Object.defineProperty(navigator,'gpu',{value:undefined})`);
+  await evaluate(`(()=>{
+   const check=qaWorld.checkWebGLFrame,render=qaWorld.renderWebGL;
+   window.pcTrialFrames=0;
+   qaWorld.checkWebGLFrame=function(){
+    window.pcTrialFirstProfile??={level:this.graphics.level,scale:this.renderer.getPixelRatio()};
+    return check.call(this);
+   };
+   qaWorld.renderWebGL=function(){
+    render.call(this);
+    if(this.trial&&!this.isWebGLLost()&&this.renderer.info.render.calls>0)pcTrialFrames++;
+   };
+  })()`);
   if(unresponsiveFence)await evaluate(`(()=>{
    const gl=qaWorld.renderer.getContext(),wait=gl.clientWaitSync.bind(gl);
    gl.clientWaitSync=(...args)=>{
@@ -328,13 +494,37 @@ async function run(){
    launched:Boolean(document.querySelector('#throttle')),
    notice:document.querySelector('#notice').textContent,
    lost:qaWorld.renderer.getContext().isContextLost(),
+   backend:qaWorld.temporalTrial?.canvas.hidden===false?'webgpu':'webgl',
    level:qaWorld.graphics.level, scale:qaWorld.graphics.scale,
-   viewport:[innerWidth,innerHeight],dock:qaWorld.renderer.domElement.width
+   viewport:[innerWidth,innerHeight],firstProfile:window.pcTrialFirstProfile,
+   renderer:(()=>{const gl=qaWorld.renderer.getContext(),ext=gl.getExtension('WEBGL_debug_renderer_info');
+    return ext&&gl.getParameter(ext.UNMASKED_RENDERER_WEBGL);})()
   })`);
-  console.log(JSON.stringify({preset,unresponsiveFence,elapsed:Date.now()-begin,outcome,errors,rendererWarnings}));
+  console.log(JSON.stringify({preset,unresponsiveFence,webglOnly,elapsed:Date.now()-begin,outcome,errors,rendererWarnings}));
   assert(outcome.launched,outcome.notice);
+  if(gpuFirst){
+   assert.equal(outcome.backend,'webgpu');
+   assert.equal(outcome.firstProfile,undefined,'WebGL must not draw a trial frame before the chosen WebGPU backend');
+   await waitFor('qaWorld.temporalTrial?.completedFrameCount>=3');
+   const gpu=await evaluate(`({engine:qaWorld.temporalTrial.engine,ratio:qaWorld.temporalTrial.ratio,
+    frames:qaWorld.temporalTrial.completedFrameCount,backend:qaWorld.temporalTrial.renderer.backend.isWebGPUBackend})`);
+   assert.equal(gpu.engine,temporalEngine);
+   assert.equal(gpu.ratio,1);
+   assert(gpu.backend);
+   console.log(JSON.stringify({gpu}));
+   if(process.env.HAISI_QA_PC_GPU_NIGHT==='1'){
+    await evaluate("document.querySelector('#trial-night').click()");
+    await waitFor(`qaWorld.temporalTrial?.night && !qaWorld.temporalTrial.canvas.hidden && Boolean(qaWorld.temporalTrial.lighthouseLights[0].spot.shadow.map) && qaWorld.temporalTrial.completedFrameCount>${gpu.frames}`);
+    assert(await evaluate('qaWorld.temporalTrial.lighthouseLights.every(({spot})=>spot.visible)'));
+    await shot('pc-webgpu-night');
+   }
+  }else if(preset==='auto'&&outcome.firstProfile)assert.deepEqual(outcome.firstProfile,{level:'low',scale:.5},'the initial quality must reach the renderer through the workshop controls');
   await waitFor('qaWorld.trial?.time>.1');
-  assert.equal(await evaluate('qaWorld.renderer.getContext().isContextLost()'),false);
+  if(webglOnly){
+   assert.equal(outcome.backend,'webgl');
+   await waitFor('pcTrialFrames>2 && !qaWorld.isWebGLLost()');
+  }
+  if(process.env.HAISI_QA_PC_SCREENSHOT==='1')await shot('pc-trial');
   console.log('The launch button entered sea mode and simulation time advanced.');
   assert.deepEqual(errors,[]);
   return;
@@ -384,10 +574,10 @@ async function run(){
   await goto('/home.html');await waitFor('location.pathname==="/home.html" && document.readyState==="complete"');
   await evaluate(`localStorage.setItem('haisi-settings-v1',JSON.stringify({
     graphics:'low',scale:.5,waterEffects:'low',fps:30,effects:false,upscale:${JSON.stringify(recovery==='slow-webgl'?'off':'balanced')},
-    temporalTrial:${recovery!=='slow-webgl'},temporalEngine:'pmndrs'
+    temporalTrial:${recovery!=='slow-webgl'&&recovery!=='gpu-emergency'},temporalEngine:'pmndrs'
   }))`);
   await goto('/?play=1&qa=1');await waitFor('!document.querySelector("#loading")');await grab();await offscreen();
-  if(recovery!=='slow-webgl'){
+  if(recovery==='gpu-core'||recovery==='gpu-emergency'){
    assert(await evaluate('(async()=>Boolean(await navigator.gpu.requestAdapter()))()'));
   }
   if(recovery==='gpu-emergency'){
@@ -523,13 +713,13 @@ async function run(){
    environment:Boolean(qaWorld.scene.environment),
    gpuEnvironment:Boolean(qaWorld.temporalTrial?.scene.environment),
    mist:qaWorld.graphics.localSeaMist,shafts:qaWorld.graphics.shafts,
-   beacons:qaWorld.seaBeacons.filter(beacon=>beacon.light.visible && beacon.beam.visible).length,
-   gpuBeacons:qaWorld.temporalTrial?.beacons.filter(light=>light.visible).length,
+   lighthouses:qaWorld.lighthouses.filter(tower=>tower.spot.visible).length,
+   gpuLighthouses:qaWorld.temporalTrial?.lighthouseLights.filter(({spot})=>spot.visible).length,
    ratio:qaWorld.temporalTrial?.ratio,engine:qaWorld.temporalTrial?.engine
   })`);
   const day=await collect();
   assert(day.environment&&day.mist&&day.shafts);
-  assert.equal(day.beacons,0);
+  assert.equal(day.lighthouses,0);
   if(!glOnly){
    assert.equal(day.engine,temporalEngine);
    assert.equal(day.ratio,1);
@@ -542,15 +732,15 @@ async function run(){
   await changeSetting('waterClarity','clear');
   await changeSetting('colorGrade','neutral');
   await evaluate("document.querySelector('#trial-night').click()");
-  await waitFor(glOnly?'qaWorld.night && qaWorld.seaBeacons.every(b=>b.light.visible)':'qaWorld.temporalTrial.night && !qaWorld.temporalTrial.canvas.hidden && qaWorld.temporalTrial.beacons.every(b=>b.visible)');
+  await waitFor(glOnly?'qaWorld.night && qaWorld.lighthouses.every(tower=>tower.spot.visible)':'qaWorld.temporalTrial.night && !qaWorld.temporalTrial.canvas.hidden && qaWorld.temporalTrial.lighthouseLights.every(({spot})=>spot.visible)');
   const night=await collect();
   assert.notEqual(night.grade,day.grade);
   assert(night.clarity>day.clarity);
-  assert.equal(night.beacons,3);
+  assert.equal(night.lighthouses,3);
   if(!glOnly){
    assert.equal(night.gpuGrade,night.grade);
    assert.equal(night.gpuClarity,night.clarity);
-   assert.equal(night.gpuBeacons,3);
+   assert.equal(night.gpuLighthouses,3);
   }
   await (glOnly?shot:captureTrial)('r83-night');
   await evaluate("document.querySelector('#game-menu-open').click();document.querySelector('[data-menu-tab=settings]').click();");
@@ -575,7 +765,7 @@ async function run(){
    await grab();
    await evaluate("if(!document.body.classList.contains('night-navigation')) document.querySelector('#nav-night').click()");
    await waitFor('document.body.classList.contains("night-navigation") && qaWorld.night && qaWorld.graphics.localSeaMist && qaWorld.graphics.shafts');
-   assert.equal(await evaluate('qaWorld.scene.children.filter(group=>group.isGroup&&!group.visible && group.children.filter(child=>child.isGroup&&child.children.some(light=>light.isSpotLight)).length===3).length'),2);
+   assert.equal(await evaluate('qaWorld.lighthouses.filter(tower=>tower.root.parent.parent===qaWorld.scene).length'),3);
   }
   assert.deepEqual(errors,[]);
   assert.deepEqual(rendererWarnings,[]);
@@ -794,5 +984,7 @@ try{await run();}finally{
   const exited=new Promise(resolve=>chrome.once('exit',resolve));
   chrome.kill();await exited;
  }
- if(profile)await rm(profile,{recursive:true,force:true,maxRetries:3});
+ if(profile)await rm(profile,{recursive:true,force:true,maxRetries:8}).catch(error=>{
+  console.warn('Could not remove the temporary browser profile:',error.message);
+ });
 }

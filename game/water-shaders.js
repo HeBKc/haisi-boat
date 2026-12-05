@@ -140,9 +140,8 @@ void main(){
 export const oceanFragment = `
 #include <common>
 #include <packing>
+#include <lights_pars_begin>
 #include <shadowmap_pars_fragment>
-uniform bool receiveShadow;
-#include <shadowmask_pars_fragment>
 uniform float time;
 uniform float amplitude;
 uniform bool useSpectrum;
@@ -180,6 +179,58 @@ ${trialWaterGLSL}
 uniform vec4 waterLamp;
 ${oceanRipples}
 ${waterFoam}
+
+float oceanSunShadow(){
+  float visibility=1.;
+  #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
+    DirectionalLightShadow shadow;
+    #pragma unroll_loop_start
+    for ( int i = 0; i < NUM_DIR_LIGHT_SHADOWS; i ++ ) {
+      shadow=directionalLightShadows[i];
+      visibility*=receiveShadow?getShadow(directionalShadowMap[i],shadow.shadowMapSize,
+        shadow.shadowIntensity,shadow.shadowBias,shadow.shadowRadius,vDirectionalShadowCoord[i]):1.;
+    }
+    #pragma unroll_loop_end
+  #endif
+  return visibility;
+}
+
+#if NUM_SPOT_LIGHTS > 0
+vec3 oceanSpotlight(vec3 worldNormal,vec3 worldEye){
+  vec3 positionView=(viewMatrix*vec4(vWorld,1.)).xyz;
+  vec3 n=normalize(mat3(viewMatrix)*worldNormal),v=normalize(mat3(viewMatrix)*worldEye);
+  vec3 result=vec3(0.);
+  IncidentLight incident;
+  // Real light uniforms and the same PCF shadow maps used by opaque PBR meshes.
+  #pragma unroll_loop_start
+  for ( int i = 0; i < NUM_SPOT_LIGHTS; i ++ ) {
+    getSpotLightInfo(spotLights[i],positionView,incident);
+    if(incident.visible){
+      float visibility=1.;
+      #if defined(USE_SHADOWMAP) && (UNROLLED_LOOP_INDEX < NUM_SPOT_LIGHT_SHADOWS)
+        SpotLightShadow shadow=spotLightShadows[i];
+        visibility=receiveShadow?getShadow(spotShadowMap[i],shadow.shadowMapSize,
+          shadow.shadowIntensity,shadow.shadowBias,shadow.shadowRadius,vSpotLightCoord[i]):1.;
+      #endif
+      vec3 h=normalize(incident.direction+v);
+      float nl=max(dot(n,incident.direction),0.),nv=max(dot(n,v),.001);
+      float nh=max(dot(n,h),0.),vh=clamp(dot(v,h),0.,1.);
+      // Effective roughness includes antialiasing of view-dependent wave normals.
+      float roughness=.24;
+      float alphaSq=pow4(roughness);
+      float d=nh*nh*(alphaSq-1.)+1.;
+      float distribution=alphaSq/(PI*d*d);
+      float geometry=.5/max(nl*sqrt(nv*nv*(1.-alphaSq)+alphaSq)
+        +nv*sqrt(nl*nl*(1.-alphaSq)+alphaSq),.001);
+      float fresnel=.02+.98*pow(1.-vh,5.);
+      result+=incident.color*visibility*nl*(waterTint*.18+vec3(distribution*geometry*fresnel));
+    }
+  }
+  #pragma unroll_loop_end
+  return result;
+}
+#endif
+
 void main(){
   vec2 point=vWorld.xz+waveOffset;
   float footprint=max(length(dFdx(point)),length(dFdy(point)));
@@ -308,7 +359,10 @@ void main(){
       color=mix(foamed,color+(foamed-color)*.15,nightScene);
     }
   }
-  color*=mix(vec3(.72,.80,.85),vec3(1.),getShadowMask());
+  color*=mix(vec3(.72,.80,.85),vec3(1.),oceanSunShadow());
+  #if NUM_SPOT_LIGHTS > 0
+    color+=oceanSpotlight(n,eye);
+  #endif
   if(waterLamp.w>0.){
     vec3 toLamp=waterLamp.xyz-vWorld;
     float range=max(.12,length(toLamp));

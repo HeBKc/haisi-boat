@@ -1,7 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {normalizePreferences} from '../game/preferences.js';
-import {initialTrialGraphics,selectTrialGraphics,trialGraphicsStep} from '../game/trial-graphics.js';
+import {initialTrialGraphics,requestsTemporalTrial,selectTrialGraphics,trialGraphicsStep} from '../game/trial-graphics.js';
+
+test('native-resolution WebGPU works with the compatible algorithm',()=>{
+  const settings=normalizePreferences({temporalTrial:true,temporalEngine:'pmndrs',upscale:'nativeAA'});
+  assert.equal(requestsTemporalTrial(settings),true);
+  assert.equal(requestsTemporalTrial({...settings,upscale:'off'}),false);
+  assert.equal(requestsTemporalTrial({...settings,temporalTrial:false}),false);
+});
 
 test('a working trial configuration is kept without attempting a fallback',async()=>{
   const original=normalizePreferences({graphics:'auto',upscale:'quality',temporalTrial:true});

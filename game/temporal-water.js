@@ -1,6 +1,6 @@
 import * as T from '../vendor/webgpu/three.webgpu.js';
-import {Break,Discard,Fn,If,Loop,attribute,cameraPosition,float,ivec2,normalWorld,positionGeometry,positionPrevious,positionWorld,
-  dFdx,dFdy,instancedBufferAttribute,mix,reflect,smoothstep,texture,uniform,uniformArray,uv,vec2,vec3,vec4} from '../vendor/webgpu/three.tsl.js';
+import {Break,Discard,Fn,If,Loop,attribute,cameraPosition,float,ivec2,lights,normalWorldGeometry,positionGeometry,positionPrevious,positionWorld,
+  dFdx,dFdy,instancedBufferAttribute,mix,reflect,smoothstep,texture,transformNormalToView,uniform,uniformArray,uv,vec2,vec3,vec4} from '../vendor/webgpu/three.tsl.js';
 import {oceanBoundary} from './water-geometry.js';
 import {hullStations,oceanFields} from './water-shaders.js';
 import {seaLook} from './trial-look.js';
@@ -8,8 +8,8 @@ import {seaSky,temporalWaterNormal} from './temporal-look.js';
 
 const slots=(count,create)=>Array.from({length:count},create);
 
-export function waterMaterial(){
-  const water=new T.MeshBasicNodeMaterial();
+export function waterMaterial(spotlights=[]){
+  const water=new T.MeshPhysicalNodeMaterial({roughness:.24,metalness:0,ior:1.333});
   const hull={count:uniform(0,'int'),length:uniform(0),beam:uniform(0),inverse:uniform(new T.Matrix4()),
     sections:uniformArray(slots(hullStations,()=>new T.Vector4()),'vec4'),flare:uniformArray(slots(hullStations,()=>0),'float')};
   const field={count:uniform(0,'int'),inverse:uniformArray(slots(oceanFields,()=>new T.Matrix4()),'mat4'),
@@ -23,6 +23,11 @@ export function waterMaterial(){
   const lightDirection=uniform(new T.Vector3(0,1,0)),night=uniform(0);
   const lamp=uniform(new T.Vector4());
   const waterTint=uniform(new T.Vector3(...seaLook.deep));
+  const eyeDirection=cameraPosition.sub(positionWorld).normalize();
+  const waveNormal=temporalWaterNormal(normalWorldGeometry,eyeDirection);
+  water.lightsNode=lights(spotlights);
+  water.normalNode=transformNormalToView(waveNormal);
+  water.colorNode=waterTint.mul(.18);
   const absorption=uniform(new T.Vector3(.76,.31,.22)),transmission=uniform(.9);
   const emptyReflection=new T.DataTexture(new Uint8Array(4),1,1);
   emptyReflection.needsUpdate=true;
@@ -65,7 +70,9 @@ export function waterMaterial(){
     });
     return value;
   });
-  water.colorNode=Fn(()=>{
+  // Preserve the authored sky/optics pass while Three evaluates the real spots
+  // on the displaced normal, including each light's independent shadow map.
+  water.emissiveNode=Fn(()=>{
     // Materialize this value before any loop. TSL may otherwise cache it
     // in the first loop that uses it, leaving it unset on boats without floats.
     const world=vec4(positionWorld,1).toVar(),contact=float(0).toVar();
@@ -92,14 +99,14 @@ export function waterMaterial(){
         contact.assign(contact.max(smoothstep(.08,oceanBoundary,edge)));
       });
     });
-    const slope=normalWorld.xz.length();
+    const slope=normalWorldGeometry.xz.length();
     const waves=smoothstep(.15,.33,slope).mul(smoothstep(.23,.72,positionWorld.y.div(waveEnergy.max(.12))))
       .mul(smoothstep(.2,1,waveEnergy)).mul(smoothstep(1,2,waterFx));
     const pockets=positionWorld.x.mul(2).add(positionWorld.z.mul(.57)).sin().mul(positionWorld.z.mul(3.8).sin()).mul(.5).add(.5);
     const foam=waves.max(contact.mul(smoothstep(.2,2.6,speed).mul(.45).add(.08)))
       .mul(smoothstep(.37,.83,pockets)).mul(smoothstep(0,1,waterFx)).min(.64);
-    const eye=cameraPosition.sub(positionWorld).normalize().toVar();
-    const normal=temporalWaterNormal(normalWorld,eye).toVar();
+    const eye=eyeDirection.toVar();
+    const normal=waveNormal.toVar();
     const fresnel=eye.dot(normal).clamp(0,1).oneMinus().pow(4).mul(.88).add(.022);
     const skyRay=reflect(eye.negate(),normal).toVar();
     const sky=seaSky(skyRay,lightDirection,night).toVar();
