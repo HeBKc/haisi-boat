@@ -2,9 +2,9 @@ import {TerrainScene} from './terrain-scene.js';
 import {buildDock} from './dock-scene.js';
 import * as T from 'three';
 import {verifyTemporalEngine} from './graphics-capabilities.js';
-import {GraphicsCheckTimeout,initialTrialGraphics,recoveryGraphics,requestsTemporalTrial,selectTrialGraphics,trialGraphicsStep,withGraphicsDeadline} from './trial-graphics.js';
+import {initialTrialGraphics,recoveryGraphics,requestsTemporalTrial,selectTrialGraphics,trialGraphicsStep,withGraphicsDeadline} from './trial-graphics.js';
 import {createWebGLRenderer} from './webgl-startup.js';
-import {addSeaBeacon,updateSeaBeacons} from './sea-beacons.js';
+import {Lighthouse} from './lighthouse.js';
 import {updateBoatLights} from './boat-lights.js';
 import {OrbitControls} from '../vendor/OrbitControls.js';
 import {TransformControls} from '../vendor/TransformControls.js';
@@ -21,13 +21,18 @@ import {skyDetail} from './ocean-style.js';
 import {SunShafts,fitSunShadow} from './sunlight.js';
 import {SpatialUpscaler} from './spatial-upscaler.js';
 export class ShipWorld{
- constructor(host,events,{buildSite}={}){this.host=host;this.events=events;this.touchMode=matchMedia('(pointer: coarse)').matches;this.m=materials();this.shared=Object.values(this.m);this.scene=new T.Scene();this.scene.background=new T.Color('#819698');this.scene.fog=new T.FogExp2('#8ba09e',.00010);this.openWaterFog=this.scene.fog;this.renderer=createWebGLRenderer();this.renderer.setPixelRatio(Math.min(devicePixelRatio,this.touchMode?1.25:1.7));this.renderer.setSize(host.clientWidth,host.clientHeight);this.renderer.shadowMap.enabled=true;this.renderer.shadowMap.type=T.PCFShadowMap;this.renderer.toneMapping=T.ACESFilmicToneMapping;this.renderer.toneMappingExposure=1.0;host.appendChild(this.renderer.domElement);
+ constructor(host,events,{buildSite,navigation=false}={}){this.host=host;this.events=events;this.touchMode=matchMedia('(pointer: coarse)').matches;this.m=materials();this.shared=Object.values(this.m);this.scene=new T.Scene();this.scene.background=new T.Color('#819698');this.scene.fog=new T.FogExp2('#8ba09e',.00010);this.openWaterFog=this.scene.fog;this.renderer=createWebGLRenderer();this.renderer.setPixelRatio(Math.min(devicePixelRatio,this.touchMode?1.25:1.7));this.renderer.setSize(host.clientWidth,host.clientHeight);this.renderer.shadowMap.enabled=true;this.renderer.shadowMap.type=T.PCFSoftShadowMap;this.renderer.toneMapping=T.ACESFilmicToneMapping;this.renderer.outputColorSpace=T.SRGBColorSpace;this.renderer.toneMappingExposure=1.0;host.appendChild(this.renderer.domElement);
   this.camera=new T.PerspectiveCamera(42,host.clientWidth/host.clientHeight,.15,70000);this.camera.position.set(31,19,35);this.controls=new OrbitControls(this.camera,this.renderer.domElement);this.controls.enableDamping=true;this.controls.touches={ONE:T.TOUCH.ROTATE,TWO:T.TOUCH.DOLLY_PAN};this.controls.minDistance=3;this.controls.maxDistance=200;this.controls.maxPolarAngle=Math.PI*.495;this.controls.target.set(0,6,0);this.controls.mouseButtons={LEFT:T.MOUSE.ROTATE,MIDDLE:T.MOUSE.PAN,RIGHT:T.MOUSE.PAN};this.controls.update();
   this.ambient=new T.HemisphereLight('#dcdfd3','#233c3c',2);this.scene.add(this.ambient);this.sun=new T.DirectionalLight('#ffe3ad',3.8);this.lightOffset=new T.Vector3(-95,41,-120);this.sun.position.copy(this.lightOffset);this.sun.castShadow=true;this.sun.shadow.mapSize.set(this.touchMode?1024:2048,this.touchMode?1024:2048);Object.assign(this.sun.shadow.camera,{left:-45,right:45,top:45,bottom:-45,near:1,far:240});this.sun.shadow.normalBias=.04;this.scene.add(this.sun);this.scene.add(this.sun.target);
   this.waterFill=new T.DirectionalLight('#b4dbdf',.8);this.waterFill.position.set(28,11,37);this.scene.add(this.waterFill);
   this.upscaler=new SpatialUpscaler(this.renderer);this.renderSize=this.upscaler.renderSize;
   this.ambientOcclusion=new AmbientOcclusion();this.materialQuality=new MaterialQuality(this);
   this.water=new WaterView(this);this.shafts=new SunShafts(this.water.shared);this.makeSky();this.makeLandscape();this.makeDock();this.makeReefs();
+  this.lighthouses=navigation?[]:[[105,4,-8,11],[275,4.5,60,14],[173,.6,86,16]].map(([x,y,z,height],i)=>{
+   const tower=new Lighthouse({position:[x,y,z],height,phase:i*2.1,shadows:i===0});
+   this.reefs.add(tower.root);
+   return tower;
+  });
   if(buildSite){this.buildSite=buildSite(this);this.syncBuildSite();}
   this.boat=new T.Group();this.boat.rotation.order='YZX';this.boat.position.y=2.2;this.scene.add(this.boat);this.partNodes=new Map();this.activeBoatLights=[];this.lampWorldPosition=new T.Vector3();this.handleGroup=new T.Group();this.boat.add(this.handleGroup);this.proxy=new T.Object3D();this.boat.add(this.proxy);this.outline=new T.BoxHelper(new T.Object3D(),0xe1b86a);this.outline.visible=false;this.scene.add(this.outline);
   this.gizmo=new TransformControls(this.camera,this.renderer.domElement);this.gizmo.setSize(.82);this.scene.add(this.gizmo.getHelper());this.gizmo.setTranslationSnap(.25);this.snap=true;this.gizmo.addEventListener('dragging-changed',e=>{this.controls.enabled=!e.value;this.wasDragging=e.value;});this.gizmo.addEventListener('mouseDown',()=>this.events.transformStart?.());this.gizmo.addEventListener('objectChange',()=>{if(this.updating||!this.selection)return;this.events.transform?.(this.selection,this.gizmo.object);this.outline.visible=false;});this.gizmo.addEventListener('mouseUp',()=>{
@@ -72,7 +77,6 @@ export class ShipWorld{
  }
  previewDamage(){this.boat.updateMatrixWorld(true);const hits=this.ray.intersectObjects([this.hullNode,...this.partNodes.values()],true).filter(h=>{let n=h.object;while(n){if(!n.visible)return false;n=n.parent;}return true;});if(!hits[0]){this.events.damagePreview?.(null);return;}const p=hits[0].point,owner=hits[0].object.userData.partId||HULL,depth=wave(p.x,p.z,this.trial.time,this.trial.environment)-p.y;this.events.damagePreview?.({depth,owner,local:this.trial.designPoint(p.toArray(),owner)});}
  makeReefs(){this.reefs=new T.Group();this.scene.add(this.reefs);for(const r of REEFS){const rock=mesh(new T.IcosahedronGeometry(r.radius,1),this.m.stone,this.reefs,[r.x,r.height-r.radius,r.z]);rock.rotation.set(.1,.3,.05);const pole=new T.Group();cylinder(pole,.08,.08,5,[0,2.5,0],this.m.brass);mesh(new T.PlaneGeometry(1.4,.7),this.m.red,pole,[.7,4.5,0]);pole.position.set(r.x+r.radius+2,0,r.z);this.reefs.add(pole);}
-  this.seaBeacons=[[105,4,-8,11],[275,4.5,60,14],[173,.6,86,16]].map(([x,y,z,height],i)=>addSeaBeacon(this.reefs,x,y,z,height,i*2.1));
  }
  syncBuildSite(){
   if(!this.buildSite)return;
@@ -103,7 +107,7 @@ gl_FragColor=vec4(c,1.);
 }`
   }));this.scene.add(this.sky);
  }
- makeLandscape(){this.terrain=new TerrainScene(this);this.land=this.terrain.root;this.beacons=[];}
+ makeLandscape(){this.terrain=new TerrainScene(this);this.land=this.terrain.root;}
  makeDock(){
   const {root,grid}=buildDock(this.scene,this.m);
   this.dock=root;this.grid=grid;
@@ -372,6 +376,39 @@ gl_FragColor=vec4(c,1.);
   this.temporalTrial=null;
   previous?.dispose();
  }
+ async prepareWebGPUFrame(settings,signal){
+  const engine=settings.temporalEngine;
+  const pending=this.createTemporalTrial(engine);
+  try{
+   const next=await withGraphicsDeadline(pending,45000,signal);
+   signal.throwIfAborted();
+   this.releaseTemporalTrial();
+   this.useTemporalTrial(next);
+   this.updateRenderScene();
+   next.render(this.graphics.upscaleRatio,performance.now(),false);
+   await withGraphicsDeadline(next.framePending,45000,signal);
+   signal.throwIfAborted();
+   if(next.failed||next.disposed||next.completedFrameCount===0)throw next.failed||Error('WebGPU 未能完成首帧');
+   next.show();
+   this.awaitingRecoveryFrame=false;
+   this.recoveryFrameSubmitted=false;
+   if(this.recoveryStatus)this.recoveryStatus.hidden=true;
+  }catch(error){
+   void pending.then(next=>{if(this.temporalTrial!==next&&!next.disposed)next.dispose();},()=>{});
+   this.releaseTemporalTrial();
+   signal.throwIfAborted();
+   this.recordTemporalFailure(engine,error);
+   throw error;
+  }
+ }
+ queueTrialGraphicsUpgrade(current,requested){
+  const level=effectiveGraphics(requested,this.mobileGraphics).level;
+  const steps=[];
+  if(level==='high'||level==='ultra')steps.push(trialGraphicsStep(requested,'standard'));
+  if(level==='ultra')steps.push(trialGraphicsStep(requested,'high'));
+  steps.push(requested);
+  this.trialGraphicsUpgrade={current,steps,frames:0};
+ }
  async prepareTrialGraphics(trial,settings,onFallback,signal){
   this.checkingTrialGraphics=true;
   this.trialGraphicsUpgrade=this.trialGraphicsProbe=null;
@@ -383,6 +420,27 @@ gl_FragColor=vec4(c,1.);
     gl.deleteSync(this.webglFence);
     this.webglFence=null;
    }
+   const canStartGPU=navigator.gpu&&!this.temporalComparison&&!this.cutaway&&!this.xray;
+   let gpuFailure;
+   if(canStartGPU&&requestsTemporalTrial(settings)){
+    for(const engine of new Set([settings.temporalEngine,'pmndrs'])){
+     if(this.unavailableTemporalEngines?.has(engine))continue;
+     const candidate=engine===startup.temporalEngine?startup:{...startup,temporalEngine:engine};
+     if(this.trial!==trial)this.setTrial(trial,candidate);
+     else this.setQuality(candidate);
+     await onFallback(gpuFailure,this.graphics,'webgpu');
+     signal.throwIfAborted();
+     try{
+      await this.prepareWebGPUFrame(candidate,signal);
+      if(startup!==settings)this.queueTrialGraphicsUpgrade(candidate,engine===settings.temporalEngine?settings:{...settings,temporalEngine:engine});
+      return {settings:candidate,requestedSettings:settings,webgpu:true};
+     }catch(error){
+      signal.throwIfAborted();
+      gpuFailure=error?.message||'无法绘制试航';
+     }
+    }
+   }
+   if(gpuFailure)await onFallback(gpuFailure,effectiveGraphics(startup,this.mobileGraphics),'webgl');
    const result=await selectTrialGraphics(startup,this.mobileGraphics,async(candidate,graphics)=>{
     try{
      await this.waitForTrialContext(signal);
@@ -411,21 +469,15 @@ gl_FragColor=vec4(c,1.);
    },onFallback);
    if(result.settings){
     if(this.awaitingRecoveryFrame)return {...result,settings:this.qualitySettings,recovered:true};
-    if(startup!==settings&&result.settings===startup){
-     const level=effectiveGraphics(settings,this.mobileGraphics).level;
-     const steps=[];
-     if(level==='high'||level==='ultra')steps.push(trialGraphicsStep(settings,'standard'));
-     if(level==='ultra')steps.push(trialGraphicsStep(settings,'high'));
-     steps.push(settings);
-     this.trialGraphicsUpgrade={current:startup,steps,frames:0};
-    }
-    return {...result,requestedSettings:settings};
+    if(startup!==settings&&result.settings===startup)this.queueTrialGraphicsUpgrade(startup,settings);
+    return {...result,requestedSettings:settings,gpuFailure};
    }
 
    // At this point WebGL has failed across the available graphics presets.
    // Use the light WebGPU path even when WebGPU was not selected beforehand.
    const fallback={...result,reason:'WebGL '+result.reason};
-   if(!navigator.gpu||this.temporalComparison||this.cutaway||this.xray)return fallback;
+   if(gpuFailure)return {...fallback,reason:fallback.reason+'；WebGPU '+gpuFailure};
+   if(!canStartGPU)return fallback;
    const selected=this.unavailableTemporalEngines?.has('pmndrs')&&requestsTemporalTrial(settings)&&
     !this.unavailableTemporalEngines.has(settings.temporalEngine);
    const emergency={...recoveryGraphics(settings),temporalTrial:true,
@@ -435,28 +487,11 @@ gl_FragColor=vec4(c,1.);
    else this.setQuality(emergency);
    await onFallback(result.reason,this.graphics,'webgpu');
    signal.throwIfAborted();
-   const engine=emergency.temporalEngine;
-   const pending=this.createTemporalTrial(engine);
    try{
-    const next=await withGraphicsDeadline(pending,45000,signal);
-    signal.throwIfAborted();
-    this.releaseTemporalTrial();
-    this.useTemporalTrial(next);
-    this.updateRenderScene();
-    next.render(this.graphics.upscaleRatio,performance.now(),false);
-    await withGraphicsDeadline(next.framePending,45000,signal);
-    signal.throwIfAborted();
-    if(next.failed||next.disposed)throw next.failed||Error('WebGPU 设备已断开');
-    next.show();
-    this.awaitingRecoveryFrame=false;
-    this.recoveryFrameSubmitted=false;
-    if(this.recoveryStatus)this.recoveryStatus.hidden=true;
+    await this.prepareWebGPUFrame(emergency,signal);
     return {settings:emergency,requestedSettings:emergency,webgpu:true};
    }catch(error){
-    void pending.then(next=>{if(this.temporalTrial!==next&&!next.disposed)next.dispose();},()=>{});
-    this.releaseTemporalTrial();
     signal.throwIfAborted();
-    if(!(error instanceof GraphicsCheckTimeout))this.recordTemporalFailure(engine,error);
     return {...fallback,reason:fallback.reason+'；WebGPU '+(error?.message||'无法绘制试航')};
    }
   }finally{
@@ -469,7 +504,8 @@ gl_FragColor=vec4(c,1.);
   const previous=debug.onShaderError;
   let shaderError;
   debug.onShaderError=(context,program,vertex,fragment)=>{
-   shaderError=Error(context.getProgramInfoLog(program)||'着色器编译失败');
+   shaderError=Error(context.getShaderInfoLog(vertex)||context.getShaderInfoLog(fragment)||
+    context.getProgramInfoLog(program)||'着色器编译失败');
    previous?.(context,program,vertex,fragment);
   };
   try{
@@ -495,7 +531,6 @@ gl_FragColor=vec4(c,1.);
   }
   const requested=this.qualitySettings.temporalEngine;
   const engine=this.unavailableTemporalEngines?.has(requested)?'pmndrs':requested;
-  if(engine==='pmndrs'&&this.graphics.upscaleRatio===1){this.temporalTrial?.hide();return false;}
   if(this.temporalTrial&&this.temporalTrial.engine!==engine){
    this.releaseTemporalTrial();
    this.host.dispatchEvent(new Event('haisi-render-capabilities',{bubbles:true}));
@@ -503,7 +538,8 @@ gl_FragColor=vec4(c,1.);
   if(this.temporalTrial){
    const active=this.temporalTrial;
    try{
-    return active.render(this.graphics.upscaleRatio,timestamp);
+    active.render(this.graphics.upscaleRatio,timestamp);
+    return true;
    }catch(error){
     this.temporalTrial=null;
     active.dispose();
@@ -511,20 +547,25 @@ gl_FragColor=vec4(c,1.);
    }
   }else if(!this.unavailableTemporalEngines?.has(engine)){
    const trial=this.trial,pending=this.temporalTrialPending;
-   if(pending?.trial===trial&&pending.engine===engine)return false;
+   if(pending?.trial===trial&&pending.engine===engine)return true;
    const request={trial,engine};
    this.temporalTrialPending=request;
    const current=()=>this.temporalTrialPending===request&&this.canUseTemporalTrial()&&
     !this.checkingTrialGraphics&&this.trial===trial&&this.qualitySettings.temporalEngine===requested;
-   this.createTemporalTrial(engine).then(next=>{
+   const work=this.createTemporalTrial(engine);
+   withGraphicsDeadline(work,45000).then(next=>{
     if(!current()){next.dispose();return;}
     this.useTemporalTrial(next);
-   }).catch(error=>{if(current())this.recordTemporalFailure(engine,error);}).finally(()=>{
+   }).catch(error=>{
+    void work.then(next=>{if(this.temporalTrial!==next&&!next.disposed)next.dispose();},()=>{});
+    if(current())this.recordTemporalFailure(engine,error);
+   }).finally(()=>{
     if(this.temporalTrialPending!==request)return;
     this.temporalTrialPending=null;
     this.host.dispatchEvent(new Event('haisi-render-capabilities',{bubbles:true}));
    });
    this.host.dispatchEvent(new Event('haisi-render-capabilities',{bubbles:true}));
+   return true;
   }
   return false;
  }
@@ -554,8 +595,9 @@ gl_FragColor=vec4(c,1.);
  }
  animate(timestamp=performance.now()){
   requestAnimationFrame(next=>this.animate(next));
-  const dt=Math.min(this.clock.getDelta(),.1);
+  const frameDelta=this.clock.getDelta(),dt=Math.min(frameDelta,.1);
   if(this.draftViewOpen||this.checkingTrialGraphics)return;
+  for(const tower of this.lighthouses)tower.update(frameDelta);
   const lost=this.isWebGLLost();
   const visibleTemporal=this.temporalTrial?.canvas.hidden===false;
   if(lost&&!this.canUseTemporalTrial())return;
@@ -584,8 +626,10 @@ gl_FragColor=vec4(c,1.);
   this.renderAt=next;
   this.updateRenderScene();
   if(this.tryTemporalTrial(timestamp)){
-   if(lost&&this.recoveryStatus)this.recoveryStatus.hidden=true;
-   if(!lost)this.maybeUpgradeTrialGraphics(this.temporalTrial);
+   if(this.temporalTrial?.canvas.hidden===false){
+    if(lost&&this.recoveryStatus)this.recoveryStatus.hidden=true;
+    if(!lost)this.maybeUpgradeTrialGraphics(this.temporalTrial);
+   }
    return;
   }
   if(lost){
@@ -663,7 +707,12 @@ gl_FragColor=vec4(c,1.);
   this.cgMarker.position.set(...(this.trial?.cg||this.stats?.cg||[0,1,0]));
   this.controls.update();
   updateBoatLights(this);
-  updateSeaBeacons(this.seaBeacons,this.night,this.graphics.localSeaMist,this.elapsed);
+  const lighthouseShadows=this.night&&this.qualitySettings.shadow!=='off';
+  this.renderer.shadowMap.enabled=this.sun.castShadow||lighthouseShadows;
+  for(const tower of this.lighthouses){
+   tower.setNight(this.night);
+   tower.spot.castShadow=tower.shadows&&lighthouseShadows;
+  }
   this.sky.position.copy(this.camera.position);
   if(this.outline.visible&&this.selection?.kind==='part')this.outline.setFromObject(this.partNodes.get(this.selection.id));
   this.terrain.update(this.trial?new T.Vector3(...this.trial.position):new T.Vector3(),this.graphics);

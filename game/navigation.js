@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {renderStartupMessage} from './webgl-startup.js';
-import {addSeaBeacon,updateSeaBeacons} from './sea-beacons.js';
 import {ShipWorld} from './world.js';
+import {Lighthouse} from './lighthouse.js';
 import {makeDesign,makePart,designStats,section} from './design.js';
 import {loadPreferences,storePreferences} from './preferences.js';
 import {NavigationVoyage,project,unproject,chartBounds,start,destination,measurement} from './navigation-model.js';
@@ -22,7 +22,6 @@ const hours=seconds=>{
 const feedback=text=>{$('#nav-feedback').textContent=text;};
 const seaEnvironment=navigationEnvironment(),depthSampler=new NavigationDepth();
 let preferences=loadPreferences();
-const navigationBeacons=[];
 let nightNavigation=preferences.timeOfDay!=='day';
 function applyNavigationGraphics(){
  world.isNavigation=true;
@@ -240,12 +239,11 @@ try{
    const delta={east:destination.east-voyage.east,north:destination.north-voyage.north};
    port.visible=Math.hypot(delta.east,delta.north)<=8;
    port.position.set(delta.east*scale,0,-delta.north*scale);
-   updateSeaBeacons(navigationBeacons,world.night,world.graphics.localSeaMist,world.elapsed);
    world.sun.target.position.set(0,0,0);world.sun.position.copy(world.lightOffset);
   }
   if(voyage.state!=='ready'&&voyage.state!=='sailing'&&!finished)showReport();
   uiTime+=dt;if(uiTime>.15){uiTime=0;refreshInstruments();}
- }});
+ }},{navigation:true});
  const design=makeDesign();
  design.parts=design.parts.filter(part=>['mast','sail','rudder'].includes(part.type)||part.name==='艉舵承');
  design.parts.push(makePart('lantern',[-3,section(design.hull,-3).sheer,1.1]));
@@ -280,11 +278,12 @@ try{
 const port=new T.Group();
 if(world){
  const stone=new T.MeshStandardMaterial({color:'#66806a',roughness:1});
- const mound=new T.Mesh(new T.ConeGeometry(17,9,7),stone);mound.position.y=1;port.add(mound);
- const tower=new T.Mesh(new T.CylinderGeometry(.8,1.2,7,8),new T.MeshStandardMaterial({color:'#cfc1a1'}));
- tower.position.y=6;port.add(tower);
- const roof=new T.Mesh(new T.ConeGeometry(1.6,1.5,6),new T.MeshStandardMaterial({color:'#8a5032'}));
- roof.position.y=10;port.add(roof);
- navigationBeacons.push(...[[-18,0,7,12],[21,0,-5,10],[5,0,24,8]].map(([x,y,z,h],i)=>addSeaBeacon(port,x,y,z,h,i*2.1)));
+ const mound=new T.Mesh(new T.ConeGeometry(17,9,7),stone);
+ mound.position.y=1;mound.castShadow=mound.receiveShadow=true;port.add(mound);
+ world.lighthouses=[[0,4.7,0,12],[21,0,-5,10],[5,0,24,8]].map(([x,y,z,height],i)=>{
+  const tower=new Lighthouse({position:[x,y,z],height,range:155,phase:i*2.1,shadows:i===0});
+  port.add(tower.root);
+  return tower;
+ });
  port.visible=false;world.scene.add(port);
 }

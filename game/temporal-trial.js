@@ -74,16 +74,16 @@ export class TemporalTrial{
     this.fill=new T.DirectionalLight();
     this.scene.add(this.ambient,this.sun,this.sun.target,this.fill);
     this.lamps=[];
-    this.beacons=world.seaBeacons.map(()=>{
-      const light=new T.SpotLight();
-      light.visible=false;
-      this.scene.add(light,light.target);
-      return light;
+    this.lighthouseLights=world.lighthouses.map(()=>{
+      const spot=new T.SpotLight(),fill=new T.PointLight();
+      this.scene.add(spot,spot.target,fill);
+      return {spot,fill};
     });
 
-    this.boundaries=waterMaterial();
+    this.boundaries=waterMaterial(this.lighthouseLights.map(({spot})=>spot));
     this.ocean=new T.Mesh(this.oceanPatch(),this.boundaries.water);
     this.ocean.frustumCulled=false;
+    this.ocean.receiveShadow=true;
     this.mist=uniform(0);
     this.shafts=uniform(0);
     this.localFog=trialSeaFog(this.boundaries.lightDirection,this.boundaries.night,this.mist,this.shafts);
@@ -162,6 +162,7 @@ export class TemporalTrial{
     for(const mesh of this.caps.values())mesh.material.dispose();
     this.boundaries.field.atlas.value.dispose();
     for(const copy of this.materials.values())copy.dispose();
+    for(const {spot,fill} of this.lighthouseLights){spot.dispose();fill.dispose();}
     this.renderer.dispose();
     this.ownedDevice?.destroy();
   }
@@ -173,9 +174,9 @@ export class TemporalTrial{
     const scale=Math.min(1,limit/Math.max(x,y,1),Math.sqrt(pixelBudget/Math.max(1,x*y)));
     const width=Math.max(2,Math.floor(x*scale)),height=Math.max(2,Math.floor(y*scale));
     if(width===this.width&&height===this.height&&ratio===this.ratio)return;
-    // Resizing clears the swap chain. Keep WebGL on screen until the new
-    // resolution has a validated frame.
-    this.showWebGL();
+    // Validate the resized GPU frame without submitting a concurrent WebGL
+    // scene that could reset the browser's shared graphics process.
+    this.validateFrame=true;
     this.width=width;this.height=height;this.ratio=ratio;
     this.renderer.setSize(width,height,false);
     this.pass.configure({displayWidth:width,displayHeight:height,ratio});
@@ -199,7 +200,7 @@ export class TemporalTrial{
     return copy;
   }
 
-  syncMeshes(){
+  syncMeshes(shadows){
     const world=this.world,seen=new Set(),used=new Set();
     for(const root of [world.boat,world.terrain.root,world.reefs]){
       root.updateMatrixWorld(true);
@@ -227,7 +228,6 @@ export class TemporalTrial{
         mesh.matrix.copy(node.matrixWorld);
         mesh.matrixWorldNeedsUpdate=true;
         if(node.isInstancedMesh)mesh.count=node.count;
-        const shadows=world.graphics.shadows>0&&(world.graphics.level==='ultra'||settings.shadow!=='auto');
         mesh.castShadow=shadows&&node.castShadow;
         mesh.receiveShadow=shadows&&node.receiveShadow;
         mesh.renderOrder=node.renderOrder;
@@ -235,6 +235,31 @@ export class TemporalTrial{
     }
     for(const [node,mesh] of this.pairs)if(!seen.has(node)){mesh.removeFromParent();this.pairs.delete(node);}
     for(const [source,copy] of this.materials)if(!used.has(source)){copy.dispose();this.materials.delete(source);}
+  }
+
+  syncLighthouses(){
+    for(const [index,tower] of this.world.lighthouses.entries()){
+      const {spot,fill}=this.lighthouseLights[index];
+      for(const [light,source] of [[spot,tower.spot],[fill,tower.fill]]){
+        source.getWorldPosition(light.position);
+        light.visible=source.visible;
+        light.color.copy(source.color);
+        light.intensity=source.intensity;
+        light.distance=source.distance;
+        light.decay=source.decay;
+      }
+      tower.spot.target.getWorldPosition(spot.target.position);
+      spot.angle=tower.spot.angle;
+      spot.penumbra=tower.spot.penumbra;
+      spot.castShadow=tower.spot.castShadow;
+      if(spot.castShadow){
+        const {shadow}=tower.spot;
+        spot.shadow.mapSize.copy(shadow.mapSize);
+        spot.shadow.camera.near=shadow.camera.near;
+        spot.shadow.bias=shadow.bias;
+        spot.shadow.normalBias=shadow.normalBias;
+      }
+    }
   }
 
   syncLamps(){
@@ -252,21 +277,6 @@ export class TemporalTrial{
       lamp.intensity=source.intensity;
       lamp.distance=source.distance;
       lamp.decay=source.decay;
-    }
-  }
-
-  syncBeacons(){
-    for(const [index,{light:source}] of this.world.seaBeacons.entries()){
-      const light=this.beacons[index];
-      light.visible=source.visible;
-      if(!source.visible)continue;
-      source.getWorldPosition(light.position);
-      source.target.getWorldPosition(light.target.position);
-      light.color.copy(source.color);
-      light.intensity=source.intensity;
-      light.distance=source.distance;
-      light.angle=source.angle;
-      light.penumbra=source.penumbra;
     }
   }
 
@@ -410,9 +420,7 @@ export class TemporalTrial{
   render(ratio,now,present=true){
     if(this.failed)throw this.failed;
     if(this.framePending){
-      // Keep the safety canvas on screen during a delayed frame. A device loss
-      // or validation error is handled separately from a slow GPU submission.
-      if(now-this.frameStarted>frameTimeout)this.showWebGL();
+      if(now-this.frameStarted>this.frameDeadline)throw Error('WebGPU 出帧超时');
       return !this.canvas.hidden;
     }
     this.resize(ratio);
@@ -420,10 +428,10 @@ export class TemporalTrial{
     const trial=world.trial,settings=world.qualitySettings;
     if(this.settings!==settings){
       this.settings=settings;
-      this.showWebGL();
+      this.validateFrame=true;
     }
     if(this.oceanSegments!==oceanSegments[world.graphics.level]){
-      this.showWebGL();
+      this.validateFrame=true;
       this.updateReflections(false);
       ocean.geometry.dispose();
       ocean.geometry=this.oceanPatch();
@@ -453,7 +461,9 @@ export class TemporalTrial{
     ambient.groundColor.copy(world.ambient.groundColor);
     sun.target.position.copy(world.sun.target.position);
     const shadows=world.graphics.shadows>0&&(world.graphics.level==='ultra'||settings.shadow!=='auto');
-    this.renderer.shadowMap.enabled=sun.castShadow=shadows;
+    const lighthouseShadows=world.lighthouses.some(({spot})=>spot.visible&&spot.castShadow);
+    sun.castShadow=shadows;
+    this.renderer.shadowMap.enabled=shadows||lighthouseShadows;
     if(shadows){
       const size=Math.min(world.graphics.shadows,2048);
       if(size!==sun.shadow.mapSize.x){
@@ -468,10 +478,10 @@ export class TemporalTrial{
       sun.shadow.normalBias=world.sun.shadow.normalBias;
     }
     this.syncLamps();
-    this.syncBeacons();
+    this.syncLighthouses();
     this.mist.value=Number(world.graphics.localSeaMist);
     this.shafts.value=Number(world.graphics.shafts);
-    this.syncMeshes();
+    this.syncMeshes(shadows||lighthouseShadows);
     this.syncWater(trial);
     world.water.spray.update(trial,world.elapsed,trial.environment,world.water.uniforms.waveOffset.value,
       world.water.shared.lightDirection.value);
@@ -500,7 +510,8 @@ export class TemporalTrial{
       this.waveHistoryMoved=false;
     }
     const device=this.renderer.backend.device;
-    const warming=this.canvas.hidden;
+    const warming=this.canvas.hidden||this.validateFrame;
+    this.validateFrame=false;
     if(warming){
       device.pushErrorScope('out-of-memory');
       device.pushErrorScope('validation');
@@ -516,6 +527,7 @@ export class TemporalTrial{
     }finally{
       const checks=warming?[device.popErrorScope(),device.popErrorScope()]:[];
       this.frameStarted=now;
+      this.frameDeadline=warming?30000:frameTimeout;
       this.framePending=Promise.all([...checks,device.queue.onSubmittedWorkDone()]).then(results=>{
         const error=results.find(Boolean);
         if(error)throw error;
@@ -526,6 +538,6 @@ export class TemporalTrial{
         }
       }).catch(error=>{this.failed=error;}).finally(()=>{this.framePending=null;});
     }
-    return !warming;
+    return !this.canvas.hidden;
   }
 }

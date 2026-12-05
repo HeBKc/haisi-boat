@@ -139,6 +139,6 @@ export class TerrainScene {
   geometry.setIndex(indices);geometry.computeVertexNormals();geometry.computeBoundingSphere();
   const node=new T.Mesh(geometry,this.material);
   Object.assign(node.userData,{segments,size,seaDepth:job.seaDepth,surfaceHeights:heights});
-  node.position.set(x,0,z);node.receiveShadow=false;return node;
+  node.position.set(x,0,z);node.castShadow=true;node.receiveShadow=true;return node;
  }
 }

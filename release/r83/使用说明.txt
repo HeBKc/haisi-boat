@@ -1,14 +1,20 @@
-﻿海丝造船坊 r83 · Windows x64 便携版
+﻿海丝造船坊 · Windows x64 便携版
 
 解压整个 ZIP，然后双击 launch.bat。浏览器会自动打开学习中心。
 如未自动打开，请访问 http://127.0.0.1:47861/ 。
 游戏运行时请保留启动窗口。按 Ctrl+C 可停止本地服务。
 升级前请先关闭旧版启动窗口，并从蓝图库导出重要蓝图。
 
-附带 Node.js v22.23.5，启动本地服务无需另装 Node.js。
+启用 WebGPU 时，双击 launch-webgpu.bat 在普通 Chrome 打开。
+在自由船坞的「菜单 → 设置」开启「时域超分（WebGPU 试航）」。
+如需 WebGL 兼容启动，双击 launch-compatible.bat。
+兼容模式使用 Chrome 的 OpenGL 后端与独立浏览器配置。
+兼容模式下可在蓝图库导入从原浏览器导出的蓝图。
+
+附带 Node.js，启动本地服务无需另装 Node.js。
 支持 WebGL 2 的浏览器可运行。FSR 2 和 FSR 3.1.4 需要通过游戏的 WebGPU 检查。
 游戏、教学和试航资源可离线使用。外部资料链接需要联网。
 运行自检可在解压目录执行 launch.bat --check 。
 
-程序来源 HeBKc/haisi-boat，main 提交 d946e319cfcf6d44b72486c74a52dabd10b9aeee。
+基于 HeBKc/haisi-boat 的 main 提交 fefbca121068207ae77b74953e03e3e0933d1c61，包含灯塔和 WebGPU 试航更新。
 第三方许可见 runtime\LICENSE.txt 和 vendor 下的许可文件。

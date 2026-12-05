@@ -6,8 +6,7 @@ export function trialQualityLabel(graphics){
 }
 
 export function requestsTemporalTrial(settings){
-  return settings.temporalTrial&&settings.upscale!=='off'&&
-    (settings.upscale!=='nativeAA'||settings.temporalEngine!=='pmndrs');
+  return settings.temporalTrial&&settings.upscale!=='off';
 }
 
 export function recoveryGraphics(settings){
@@ -61,11 +60,13 @@ export class GraphicsCheckTimeout extends Error {}
 export async function withGraphicsDeadline(work,milliseconds,signal){
   let timer,cancel;
   try{
-    signal.throwIfAborted();
+    signal?.throwIfAborted();
     return await Promise.race([work,new Promise((_,reject)=>{
       timer=setTimeout(()=>reject(new GraphicsCheckTimeout('画面渲染超时')),milliseconds);
-      cancel=()=>reject(signal.reason);
-      signal.addEventListener('abort',cancel,{once:true});
+      if(signal){
+        cancel=()=>reject(signal.reason);
+        signal.addEventListener('abort',cancel,{once:true});
+      }
     })]);
   }finally{
     clearTimeout(timer);

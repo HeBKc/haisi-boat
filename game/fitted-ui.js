@@ -130,5 +130,6 @@ export function installFittedEditor(api){
  const select=world.select.bind(world);world.select=ref=>{if(isOpen())close();select(ref);};
  const tool=world.setTool.bind(world);world.setTool=value=>{close();tool(value);};
  new MutationObserver(()=>{if(panel&&!panel.isConnected)close();}).observe($('#inspector-content'),{childList:true});
- const setTrial=world.setTrial.bind(world);world.setTrial=value=>{close();button.disabled=!!value;setTrial(value);};
+ const setTrial=world.setTrial.bind(world);
+ world.setTrial=(trial,...args)=>{close();button.disabled=Boolean(trial);return setTrial(trial,...args);};
 }
