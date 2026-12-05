@@ -302,6 +302,43 @@ async function run(){
   console.log('Boat editing and sea trial work when IndexedDB is blocked and the terrain worker cannot start.');
   return;
  }
+ if(process.env.HAISI_QA_PC_TRIAL==='1'){
+  const preset=process.env.HAISI_QA_PC_PRESET??'auto';
+  const unresponsiveFence=process.env.HAISI_QA_PC_FENCE==='1';
+  await call('Emulation.setDeviceMetricsOverride',{width:1920,height:1080,deviceScaleFactor:1,mobile:false});
+  await goto('/home.html');
+  await waitFor('location.pathname==="/home.html" && document.readyState==="complete"');
+  if(preset!=='auto')await evaluate(`localStorage.setItem('haisi-settings-v1',JSON.stringify({graphics:${JSON.stringify(preset)}}))`);
+  await goto('/?play=1&qa=1');
+  await waitFor('location.search.includes("play=1") && !!document.querySelector("#game-menu-open") && !document.querySelector("#loading")');
+  await grab();
+  if(unresponsiveFence)await evaluate(`(()=>{
+   const gl=qaWorld.renderer.getContext(),wait=gl.clientWaitSync.bind(gl);
+   gl.clientWaitSync=(...args)=>{
+    if(qaWorld.checkingTrialGraphics)return gl.TIMEOUT_EXPIRED;
+    return wait(...args);
+   };
+  })()`);
+  const begin=Date.now();
+  await evaluate("document.querySelector('#mode-sail').click()");
+  await waitFor('document.querySelector("#confirm-launch")?.closest("dialog")?.open');
+  await evaluate("document.querySelector('#confirm-launch').click()");
+  await waitFor('Boolean(document.body.classList.contains("sea-mode") && document.querySelector("#throttle")) || document.querySelector("#notice").textContent.startsWith("无法启动试航")');
+  const outcome=await evaluate(`({
+   launched:Boolean(document.querySelector('#throttle')),
+   notice:document.querySelector('#notice').textContent,
+   lost:qaWorld.renderer.getContext().isContextLost(),
+   level:qaWorld.graphics.level, scale:qaWorld.graphics.scale,
+   viewport:[innerWidth,innerHeight],dock:qaWorld.renderer.domElement.width
+  })`);
+  console.log(JSON.stringify({preset,unresponsiveFence,elapsed:Date.now()-begin,outcome,errors,rendererWarnings}));
+  assert(outcome.launched,outcome.notice);
+  await waitFor('qaWorld.trial?.time>.1');
+  assert.equal(await evaluate('qaWorld.renderer.getContext().isContextLost()'),false);
+  console.log('The launch button entered sea mode and simulation time advanced.');
+  assert.deepEqual(errors,[]);
+  return;
+ }
  if(process.env.HAISI_QA_CONTEXT_LOSS==='1'){
   await call('Emulation.setDeviceMetricsOverride',{width:420,height:380,deviceScaleFactor:1,mobile:false});
   await goto('/home.html');await waitFor('location.pathname==="/home.html" && document.readyState==="complete"');

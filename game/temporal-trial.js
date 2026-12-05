@@ -48,6 +48,7 @@ export class TemporalTrial{
     this.world=world;
     this.renderer=renderer;
     this.engine=engine;
+    this.completedFrameCount=0;
     this.ownedDevice=ownedDevice;
     this.onGPUError=({error})=>{this.failed=error;};
     renderer.backend.device.addEventListener('uncapturederror',this.onGPUError);
@@ -518,7 +519,11 @@ export class TemporalTrial{
       this.framePending=Promise.all([...checks,device.queue.onSubmittedWorkDone()]).then(results=>{
         const error=results.find(Boolean);
         if(error)throw error;
-        if(present&&warming&&submitted&&!this.disposed&&!this.failed&&this.trial===trial)this.show();
+        if(submitted&&!this.disposed&&!this.failed&&this.trial===trial){
+          this.completedFrameDuration=performance.now()-this.frameStarted;
+          this.completedFrameCount++;
+          if(present&&(warming||this.canvas.hidden))this.show();
+        }
       }).catch(error=>{this.failed=error;}).finally(()=>{this.framePending=null;});
     }
     return !warming;

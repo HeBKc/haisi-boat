@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {normalizePreferences} from '../game/preferences.js';
-import {selectTrialGraphics} from '../game/trial-graphics.js';
+import {initialTrialGraphics,selectTrialGraphics,trialGraphicsStep} from '../game/trial-graphics.js';
 
 test('a working trial configuration is kept without attempting a fallback',async()=>{
   const original=normalizePreferences({graphics:'auto',upscale:'quality',temporalTrial:true});
@@ -55,4 +55,21 @@ test('the final failure reports the lowest WebGL configuration error',async()=>{
   const result=await selectTrialGraphics(original,false,(_settings,graphics)=>
     graphics.level==='low'?'device lost':'shader error',()=>{});
   assert.deepEqual(result,{settings:null,reason:'device lost'});
+});
+
+test('desktop high and manually heavy low presets start cheaply without changing sailing preferences',()=>{
+  for(const config of [{graphics:'auto'},{graphics:'low',scale:2,refraction:'on'}]){
+    const original=normalizePreferences({...config,temporalTrial:true,temporalEngine:'fsr3',upscale:'nativeAA',
+      oceanModel:'spectrum',seaDepth:30,colorGrade:'aces'});
+    const startup=initialTrialGraphics(original,false);
+    assert.equal(startup.graphics,'low');
+    assert.equal(startup.scale,.5);
+    assert.equal(startup.refraction,'auto');
+    assert.equal(startup.effects,false);
+    for(const key of ['oceanModel','seaDepth','colorGrade','temporalTrial','temporalEngine','upscale'])
+      assert.equal(startup[key],original[key]);
+    assert.equal(trialGraphicsStep(original,'standard').graphics,'standard');
+  }
+  const low=normalizePreferences({graphics:'low'});
+  assert.equal(initialTrialGraphics(low,false),low);
 });
