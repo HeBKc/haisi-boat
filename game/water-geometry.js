@@ -108,16 +108,16 @@ export function buildWaterAtlas(grids, maxSize) {
 
 // Concentrate the wave mesh around the vessel instead of spreading all
 // subdivisions across the horizon. Index connectivity stays unchanged.
-export function oceanAxis(segments,spread=900) {
-  const half=segments/2, near=Math.floor(half*.68), inner=26;
+export function oceanAxis(segments,spread=900,{nearFraction=.68,middleRange=900}={}) {
+  const half=segments/2, near=Math.floor(half*nearFraction), inner=26;
   return Array.from({length:segments+1},(_,i)=>{
     const step=Math.abs(i-half);
     const t=(step-near)/(half-near);
     // Reserve most outer vertices for the visible middle distance. Only the
     // final strip stretches to the horizon; extending the world must not
     // stretch every crest immediately outside the vessel.
-    const outer=spread>900?(t<=.78?inner+(900-inner)*(t/.78)**2:
-      900+(spread-900)*((t-.78)/.22)**2.5):inner+(spread-inner)*t**2.5;
+    const outer=spread>middleRange?(t<=.78?inner+(middleRange-inner)*(t/.78)**2:
+      middleRange+(spread-middleRange)*((t-.78)/.22)**2.5):inner+(spread-inner)*t**2.5;
     const distance=step<=near?inner*step/near:outer;
     return (i<half?-1:1)*distance;
   });

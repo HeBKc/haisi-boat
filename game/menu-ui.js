@@ -1,6 +1,6 @@
 import { lessons, lessonProgress } from './lessons.js';
 import { applyGraphicsPreset, defaultPreferences, normalizePreferences, upscaleChoices } from './preferences.js';
-import { probeTemporalGraphics, verifyTemporalEngine } from './graphics-capabilities.js';
+import { probeTemporalGraphics } from './graphics-capabilities.js';
 import {modules} from './module-catalog.js';
 import {trialDepths} from './trial-setup.js';
 
@@ -22,7 +22,6 @@ export function installGameMenu(api) {
   let tab = 'home';
   let available;
   let temporalCapabilities;
-  const pending=new Set();
   document.addEventListener('haisi-render-capabilities',()=>{
     menu.querySelector('form')?.dispatchEvent(new Event('haisi-capabilities'));
   });
@@ -150,7 +149,7 @@ export function installGameMenu(api) {
       for(const option of temporalEngine.options){
         option.dataset.label??=option.textContent;
         option.disabled=!usable(option.value);
-        option.textContent=(pending.has(option.value)?'… ':option.disabled?'⊘ ':'')+option.dataset.label;
+        option.textContent=(option.disabled?'⊘ ':'')+option.dataset.label;
       }
       temporalHigh.disabled=temporalEngine.disabled||upscale.value==='off';
       const activeGPU=api.usesTemporalGraphics();
@@ -205,8 +204,7 @@ export function installGameMenu(api) {
         input.closest('.setting-row').title=input.disabled?reason:'';
       }
       temporalHelp.textContent=api.temporalStatus()||
-        (pending.size?'正在运行 FSR GPU 试算。通过后即可选择，无须重启。':
-          available?webgpu?temporalDescription:
+        (available?webgpu?temporalDescription:
             globalThis.isSecureContext?'当前页面拿不到 WebGPU 适配器。Windows OpenGL 兼容入口可改用 launch-webgpu.bat。':'WebGPU 需要 HTTPS 或 localhost。':
             '正在检测 WebGPU 和 FSR 能力…');
       form.querySelector('[data-upscale-help]').textContent=upscale.value==='nativeAA'?
@@ -214,15 +212,7 @@ export function installGameMenu(api) {
         supported?'WebGL 使用 FSR 1。百分比为场景相对输出的单边渲染比例。':webgpu?'自由海试开启 WebGPU 后可选超分档位。':'当前图形设备使用原始分辨率。';
     };
     temporalCapabilities??=probeTemporalGraphics().then(result=>{
-      available={pmndrs:result.pmndrs,fsr2:false,fsr3:false};
-      for(const engine of ['fsr2','fsr3'])if(result[engine]){
-        pending.add(engine);
-        verifyTemporalEngine(engine).then(ok=>{
-          pending.delete(engine);
-          available[engine]=ok;
-          menu.querySelector('form')?.dispatchEvent(new Event('haisi-capabilities'));
-        });
-      }
+      available=result;
     });
     form.addEventListener('haisi-capabilities',updateUpscaleStatus);
     updateUpscaleStatus();

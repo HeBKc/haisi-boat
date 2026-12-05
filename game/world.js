@@ -1,7 +1,6 @@
 import {TerrainScene} from './terrain-scene.js';
 import {buildDock} from './dock-scene.js';
 import * as T from 'three';
-import {verifyTemporalEngine} from './graphics-capabilities.js';
 import {initialTrialGraphics,recoveryGraphics,requestsTemporalTrial,selectTrialGraphics,trialGraphicsStep,withGraphicsDeadline} from './trial-graphics.js';
 import {createWebGLRenderer} from './webgl-startup.js';
 import {Lighthouse} from './lighthouse.js';
@@ -248,7 +247,11 @@ gl_FragColor=vec4(c,1.);
   this.events.transform?.(this.selection,node);
   this.events.transformEnd?.();
  }
- setTrial(trial,settings=this.qualitySettings){this.trial=trial;this.terrain.setTrial(trial);this.syncBuildSite();this.setQuality(settings);this.water.reset(trial);if(this.timberPreview)this.timberPreview.visible=!trial;this.gizmo.detach();if(this.connectionGroup)this.connectionGroup.visible=!trial;this.handleGroup.visible=false;this.outline.visible=false;this.dock.visible=!trial;this.cancelPlace();if(trial){this.boat.position.set(...trial.position);this.boat.quaternion.set(...trial.quaternion);}this.lastTrialPos=trial?[...trial.position]:[0,2.2,0];this.floodTick=0;if(!trial){this.boat.position.set(0,2.2,0);this.boat.rotation.set(0,0,0,'YZX');this.sun.position.copy(this.lightOffset);this.sun.target.position.set(0,0,0);this.setDesign(this.design);this.setShape(this.shapeMode);while(this.damageGroup.children.length)disposeGroup(this.damageGroup.children[0],this.shared);}this.cameraView('perspective');}
+ setTrial(trial,settings=this.qualitySettings){
+  this.trial=trial;
+  if(!trial)this.temporalTrial?.showWebGL();
+  this.terrain.setTrial(trial);this.syncBuildSite();this.setQuality(settings);this.water.reset(trial);if(this.timberPreview)this.timberPreview.visible=!trial;this.gizmo.detach();if(this.connectionGroup)this.connectionGroup.visible=!trial;this.handleGroup.visible=false;this.outline.visible=false;this.dock.visible=!trial;this.cancelPlace();if(trial){this.boat.position.set(...trial.position);this.boat.quaternion.set(...trial.quaternion);}this.lastTrialPos=trial?[...trial.position]:[0,2.2,0];this.floodTick=0;if(!trial){this.boat.position.set(0,2.2,0);this.boat.rotation.set(0,0,0,'YZX');this.sun.position.copy(this.lightOffset);this.sun.target.position.set(0,0,0);this.setDesign(this.design);this.setShape(this.shapeMode);while(this.damageGroup.children.length)disposeGroup(this.damageGroup.children[0],this.shared);}this.cameraView('perspective');
+ }
  updateTrialVisual(){const s=this.trial;if(!s)return;const prev=new T.Vector3(...this.lastTrialPos),pos=new T.Vector3(...s.position),delta=pos.clone().sub(prev);this.boat.position.copy(pos);this.boat.quaternion.set(...s.quaternion);if(this.follow){this.controls.target.add(delta);this.camera.position.add(delta);}this.lastTrialPos=[...s.position];this.sun.position.copy(pos).add(this.lightOffset);this.sun.target.position.copy(pos);this.cgMarker.position.set(...(s.cg||s.stats.cg));
   if(++this.floodTick%12===1){
    while(this.damageGroup.children.length)disposeGroup(this.damageGroup.children[0],this.shared);for(const h of s.holes){const ring=mesh(new T.SphereGeometry(.17,10,8),new T.MeshBasicMaterial({color:'#ff7353'}),this.damageGroup,h.local);ring.scale.set(1,1,.4);}
@@ -352,7 +355,7 @@ gl_FragColor=vec4(c,1.);
   return this.temporalTrialEnabled&&this.trial&&!this.temporalComparison&&!this.cutaway&&!this.xray;
  }
  async createTemporalTrial(engine){
-  if(!navigator.gpu||this.unavailableTemporalEngines?.has(engine)||!await verifyTemporalEngine(engine))
+  if(!navigator.gpu||this.unavailableTemporalEngines?.has(engine))
    throw Error('当前设备无法运行所选 WebGPU 时域算法');
   const {TemporalTrial}=await import('./temporal-trial.js');
   const next=await TemporalTrial.create(this,engine);
@@ -376,25 +379,37 @@ gl_FragColor=vec4(c,1.);
   this.temporalTrial=null;
   previous?.dispose();
  }
- async prepareWebGPUFrame(settings,signal){
+ async prepareWebGPUFrame(settings,signal,deadline){
   const engine=settings.temporalEngine;
-  const pending=this.createTemporalTrial(engine);
+  const wait=work=>withGraphicsDeadline(work,Math.max(0,deadline-performance.now()),signal);
+  let pending;
   try{
-   const next=await withGraphicsDeadline(pending,45000,signal);
+   const previous=this.temporalTrial;
+   if(previous?.framePending){
+    try{await withGraphicsDeadline(previous.framePending,2200,signal);}
+    catch(error){signal.throwIfAborted();this.releaseTemporalTrial();}
+   }
+   let next=this.temporalTrial;
+   if(next?.engine!==engine||next.failed||next.disposed){
+    this.releaseTemporalTrial();
+    pending=this.createTemporalTrial(engine);
+    next=await wait(pending);
+    signal.throwIfAborted();
+    this.useTemporalTrial(next);
+   }else next.hide();
    signal.throwIfAborted();
-   this.releaseTemporalTrial();
-   this.useTemporalTrial(next);
    this.updateRenderScene();
+   const completed=next.completedFrameCount;
    next.render(this.graphics.upscaleRatio,performance.now(),false);
-   await withGraphicsDeadline(next.framePending,45000,signal);
+   await wait(next.framePending);
    signal.throwIfAborted();
-   if(next.failed||next.disposed||next.completedFrameCount===0)throw next.failed||Error('WebGPU 未能完成首帧');
+   if(next.failed||next.disposed||next.completedFrameCount===completed)throw next.failed||Error('WebGPU 未能完成首帧');
    next.show();
    this.awaitingRecoveryFrame=false;
    this.recoveryFrameSubmitted=false;
    if(this.recoveryStatus)this.recoveryStatus.hidden=true;
   }catch(error){
-   void pending.then(next=>{if(this.temporalTrial!==next&&!next.disposed)next.dispose();},()=>{});
+   if(pending)void pending.then(next=>{if(this.temporalTrial!==next&&!next.disposed)next.dispose();},()=>{});
    this.releaseTemporalTrial();
    signal.throwIfAborted();
    this.recordTemporalFailure(engine,error);
@@ -412,9 +427,10 @@ gl_FragColor=vec4(c,1.);
  async prepareTrialGraphics(trial,settings,onFallback,signal){
   this.checkingTrialGraphics=true;
   this.trialGraphicsUpgrade=this.trialGraphicsProbe=null;
+  this.unavailableTemporalEngines?.clear();
   const startup=initialTrialGraphics(settings,this.mobileGraphics);
   try{
-   this.temporalTrial?.hide();
+   this.temporalTrial?.showWebGL();
    const gl=this.renderer.getContext();
    if(this.webglFence&&!this.isWebGLLost()){
     gl.deleteSync(this.webglFence);
@@ -422,8 +438,10 @@ gl_FragColor=vec4(c,1.);
    }
    const canStartGPU=navigator.gpu&&!this.temporalComparison&&!this.cutaway&&!this.xray;
    let gpuFailure;
+   const gpuDeadline=performance.now()+28000;
    if(canStartGPU&&requestsTemporalTrial(settings)){
     for(const engine of new Set([settings.temporalEngine,'pmndrs'])){
+     if(performance.now()>=gpuDeadline)break;
      if(this.unavailableTemporalEngines?.has(engine))continue;
      const candidate=engine===startup.temporalEngine?startup:{...startup,temporalEngine:engine};
      if(this.trial!==trial)this.setTrial(trial,candidate);
@@ -431,7 +449,7 @@ gl_FragColor=vec4(c,1.);
      await onFallback(gpuFailure,this.graphics,'webgpu');
      signal.throwIfAborted();
      try{
-      await this.prepareWebGPUFrame(candidate,signal);
+      await this.prepareWebGPUFrame(candidate,signal,gpuDeadline);
       if(startup!==settings)this.queueTrialGraphicsUpgrade(candidate,engine===settings.temporalEngine?settings:{...settings,temporalEngine:engine});
       return {settings:candidate,requestedSettings:settings,webgpu:true};
      }catch(error){
@@ -440,6 +458,12 @@ gl_FragColor=vec4(c,1.);
      }
     }
    }
+   const previous=this.temporalTrial;
+   if(previous?.framePending){
+    try{await withGraphicsDeadline(previous.framePending,2200,signal);}
+    catch{signal.throwIfAborted();}
+   }
+   this.releaseTemporalTrial();
    if(gpuFailure)await onFallback(gpuFailure,effectiveGraphics(startup,this.mobileGraphics),'webgl');
    const result=await selectTrialGraphics(startup,this.mobileGraphics,async(candidate,graphics)=>{
     try{
@@ -488,7 +512,7 @@ gl_FragColor=vec4(c,1.);
    await onFallback(result.reason,this.graphics,'webgpu');
    signal.throwIfAborted();
    try{
-    await this.prepareWebGPUFrame(emergency,signal);
+    await this.prepareWebGPUFrame(emergency,signal,performance.now()+22000);
     return {settings:emergency,requestedSettings:emergency,webgpu:true};
    }catch(error){
     signal.throwIfAborted();
@@ -526,7 +550,11 @@ gl_FragColor=vec4(c,1.);
  }
  tryTemporalTrial(timestamp){
   if(!this.canUseTemporalTrial()){
-   this.temporalTrial?.hide();
+   const previous=this.temporalTrial;
+   if(previous?.framePending){
+    if(timestamp-previous.frameStarted<2200)return true;
+    this.releaseTemporalTrial();
+   }else previous?.hide();
    return false;
   }
   const requested=this.qualitySettings.temporalEngine;

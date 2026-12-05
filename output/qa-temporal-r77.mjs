@@ -512,6 +512,70 @@ async function run(){
    assert.equal(gpu.ratio,1);
    assert(gpu.backend);
    console.log(JSON.stringify({gpu}));
+   if(process.env.HAISI_QA_PC_RELAUNCH==='1'){
+    await evaluate('window.firstTrial=qaWorld.trial; window.firstGPU=qaWorld.temporalTrial; document.querySelector("#restart-sea").click()');
+    await waitFor('Boolean(document.querySelector("#confirm-launch")?.closest("dialog")?.open)');
+    const restart=Date.now();
+    await evaluate(`document.querySelector('#launch-model').value='spectrum';document.querySelector('#launch-wind').value='23';document.querySelector('#confirm-launch').click()`);
+    await waitFor('Boolean(qaWorld.trial!==firstTrial && document.querySelector("#throttle") && qaWorld.temporalTrial?.canvas.hidden===false && qaWorld.trial?.time>.1) || document.querySelector("#notice").textContent.startsWith("无法启动试航")');
+    const reentered=await evaluate(`(()=>{
+      const t=qaWorld.temporalTrial,positions=t?.ocean.geometry.attributes.position;
+      let midSwell=0;
+      if(positions)for(let i=0;i<positions.count;i++){
+       const distance=Math.hypot(positions.getX(i),positions.getZ(i));
+       if(distance>=80&&distance<=125)midSwell=Math.max(midSwell,Math.abs(positions.getY(i)));
+      }
+      return {gpu:t?.canvas.hidden===false,reused:t===firstGPU,midSwell,fft:qaWorld.trial?.environment.oceanModel,
+       count:document.querySelectorAll('.temporal-trial-canvas').length,notice:document.querySelector('#notice').textContent};
+    })()`);
+    console.log(JSON.stringify({reentered,ms:Date.now()-restart,errors,rendererWarnings}));
+    assert(reentered.gpu&&reentered.reused&&reentered.count===1&&reentered.fft==='spectrum'&&reentered.midSwell>.03,
+      JSON.stringify(reentered));
+    const farSlopes=await evaluate(`(async()=>{
+      const T=await import('/vendor/webgpu/three.webgpu.js');
+      const {waterMaterial}=await import('/game/temporal-water.js');
+      const {spectralFrame}=await import('/game/spectral-ocean.js');
+      const world=qaWorld,pass=world.temporalTrial,renderer=pass.renderer;
+      world.draftViewOpen=true;
+      await pass.framePending;
+      const boundary=waterMaterial(),geometry=new T.PlaneGeometry(64,64).rotateX(-Math.PI/2);
+      geometry.setAttribute('previousHeight',new T.Float32BufferAttribute(new Float32Array(4),1));
+      const mesh=new T.Mesh(geometry,boundary.water);mesh.position.set(220,0,180);
+      const scene=new T.Scene();scene.add(mesh);
+      const camera=new T.PerspectiveCamera(35,1,.1,1000);
+      camera.position.set(186,19,239);camera.lookAt(220,0,180);
+      const target=new T.RenderTarget(96,96);
+      const read=async frame=>{
+       boundary.updateSpectrum(frame);renderer.setRenderTarget(target);
+       try{renderer.render(scene,camera);}finally{renderer.setRenderTarget(null);}
+       return renderer.readRenderTargetPixelsAsync(target,0,0,96,96);
+      };
+      try{
+       const env=world.trial.environment,flat=await read(null),first=await read(spectralFrame(env,0)),later=await read(spectralFrame(env,.9));
+       const different=(a,b)=>Array.from({length:a.length/4},(_,i)=>i*4).filter(i=>
+        Math.abs(a[i]-b[i])+Math.abs(a[i+1]-b[i+1])+Math.abs(a[i+2]-b[i+2])>4).length;
+       return {fftPixels:different(flat,first),animatedPixels:different(first,later)};
+      }finally{
+       boundary.water.dispose();boundary.field.atlas.value.dispose();boundary.reflection.emptyReflection.dispose();
+       target.dispose();geometry.dispose();world.draftViewOpen=false;
+      }
+    })()`);
+    assert(farSlopes.fftPixels>20&&farSlopes.animatedPixels>20,JSON.stringify(farSlopes));
+    console.log(JSON.stringify({farSlopes,metersFromOrigin:[220,180]}));
+    if(process.env.HAISI_QA_PC_RELOAD==='1'){
+     const origin=await evaluate('performance.timeOrigin');
+     await call('Page.reload');
+     await waitFor(`performance.timeOrigin>${origin} && !!document.querySelector('#game-menu-open') && !document.querySelector('#loading')`);
+     await grab();
+     const startReload=Date.now();
+     await evaluate("document.querySelector('#launch').click();document.querySelector('#confirm-launch').click()");
+     await waitFor('Boolean(qaWorld.temporalTrial?.canvas.hidden===false && qaWorld.trial?.time>.1 && document.querySelector("#throttle")) || document.querySelector("#notice").textContent.startsWith("无法启动试航")');
+     const reload=await evaluate(`({engine:qaWorld.temporalTrial?.engine,fft:qaWorld.trial?.environment.oceanModel,
+      live:qaWorld.temporalTrial?.canvas.hidden===false,notice:document.querySelector('#notice').textContent})`);
+     assert(reload.live&&reload.engine===temporalEngine&&reload.fft==='spectrum',JSON.stringify(reload));
+     console.log(JSON.stringify({reload,ms:Date.now()-startReload}));
+    }
+   }
    if(process.env.HAISI_QA_PC_GPU_NIGHT==='1'){
     await evaluate("document.querySelector('#trial-night').click()");
     await waitFor(`qaWorld.temporalTrial?.night && !qaWorld.temporalTrial.canvas.hidden && Boolean(qaWorld.temporalTrial.lighthouseLights[0].spot.shadow.map) && qaWorld.temporalTrial.completedFrameCount>${gpu.frames}`);

@@ -5,6 +5,7 @@ import {oceanBoundary} from './water-geometry.js';
 import {hullStations,oceanFields} from './water-shaders.js';
 import {seaLook} from './trial-look.js';
 import {seaSky,temporalWaterNormal} from './temporal-look.js';
+import {spectralLengths,spectralSize,spectralWarp,writeSpectralSlopes} from './spectral-ocean.js';
 
 const slots=(count,create)=>Array.from({length:count},create);
 
@@ -23,8 +24,54 @@ export function waterMaterial(spotlights=[]){
   const lightDirection=uniform(new T.Vector3(0,1,0)),night=uniform(0);
   const lamp=uniform(new T.Vector4());
   const waterTint=uniform(new T.Vector3(...seaLook.deep));
+  const spectralMaps=spectralLengths.map(()=>{
+    const map=new T.DataTexture(new Float32Array(spectralSize**2*4),spectralSize,spectralSize,T.RGBAFormat,T.FloatType);
+    map.needsUpdate=true;
+    return map;
+  });
+  water.addEventListener('dispose',()=>spectralMaps.forEach(map=>map.dispose()));
+  const spectralEnabled=uniform(false),spectralBlend=uniform(0);
+  let previousSpectrum,previousTick;
+  function updateSpectrum(spectrum){
+    spectralEnabled.value=Boolean(spectrum);
+    if(!spectrum)return;
+    spectralBlend.value=spectrum.blend;
+    if(spectrum===previousSpectrum&&spectrum.index===previousTick)return;
+    previousSpectrum=spectrum;previousTick=spectrum.index;
+    for(const [i,map] of spectralMaps.entries()){
+      writeSpectralSlopes(spectrum.bands[i],map.image.data);
+      map.needsUpdate=true;
+    }
+  }
+  function slopeSampler(map,length){
+    const tex=texture(map).setUpdateMatrix(false);
+    return warped=>{
+      const grid=warped.div(length).fract().mul(spectralSize).toVar();
+      const cell=ivec2(grid.floor()).toVar(),f=grid.fract().toVar();
+      const load=(x,z)=>tex.load(cell.add(ivec2(x,z)).bitAnd(ivec2(spectralSize-1)),0);
+      const packed=mix(mix(load(0,0),load(1,0),f.x),mix(load(0,1),load(1,1),f.x),f.y).toVar();
+      return mix(packed.xy,packed.zw,spectralBlend);
+    };
+  }
+  const [swellSlope,windSlope]=spectralMaps.map((map,i)=>slopeSampler(map,spectralLengths[i]));
+  const [warpA,warpB]=spectralWarp.map(([x,z])=>vec2(x,z));
+  const warpScale=vec2(spectralWarp[0][2],spectralWarp[1][2]);
   const eyeDirection=cameraPosition.sub(positionWorld).normalize();
-  const waveNormal=temporalWaterNormal(normalWorldGeometry,eyeDirection);
+  const waveNormal=Fn(()=>{
+    const point=positionWorld.xz.toVar();
+    const footprint=dFdx(point).length().max(dFdy(point).length()).toVar();
+    const normal=normalWorldGeometry.toVar();
+    If(spectralEnabled,()=>{
+      const phase=vec2(point.dot(warpA),point.dot(warpB)).toVar();
+      const warped=point.add(warpScale.mul(phase.sin())).toVar();
+      const slope=swellSlope(warped).mul(smoothstep(1.5,7,footprint).oneMinus())
+        .add(windSlope(warped).mul(smoothstep(.4,2.5,footprint).oneMinus())).toVar();
+      const warpGradient=slope.mul(warpScale).mul(phase.cos());
+      const gradient=slope.add(warpA.mul(warpGradient.x)).add(warpB.mul(warpGradient.y));
+      normal.assign(vec3(gradient.x.negate(),1,gradient.y.negate()).normalize());
+    });
+    return temporalWaterNormal(normal,eyeDirection);
+  })();
   water.lightsNode=lights(spotlights);
   water.normalNode=transformNormalToView(waveNormal);
   water.colorNode=waterTint.mul(.18);
@@ -137,7 +184,7 @@ export function waterMaterial(spotlights=[]){
       .add(vec3(1,.46,.16).mul(lampGlint));
     return mix(radiance,mix(vec3(.52,.65,.61),vec3(.06,.09,.13),night),foam);
   })();
-  return {water,hull,field,floats,waveEnergy,waterFx,speed,lightDirection,night,lamp,waterTint,absorption,transmission,reflection,refraction,hullDistance,fieldValue};
+  return {water,hull,field,floats,waveEnergy,waterFx,speed,lightDirection,night,lamp,waterTint,absorption,transmission,reflection,refraction,hullDistance,fieldValue,updateSpectrum};
 }
 
 export function liquidUniforms(){

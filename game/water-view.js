@@ -7,7 +7,7 @@ import { waveTerms } from './water-waves.js';
 import { WaterSpray } from './water-spray.js';
 import {skyPanoramaUniforms} from './sky-panorama.js';
 import {waterProfiles} from './scene-color.js';
-import { spectralFrame, spectralSize, spectralLengths, significantWaveHeight } from './spectral-ocean.js';
+import { spectralFrame, spectralSize, spectralLengths, significantWaveHeight, writeSpectralSlopes } from './spectral-ocean.js';
 import { hullStations, oceanFields, oceanVertex, oceanFragment, liquidVertex, liquidFragment } from './water-shaders.js';
 
 const uniform = value => ({value});
@@ -250,23 +250,13 @@ export class WaterView {
     }
     if(field===this.spectralField&&field.index===this.spectralIndex)return;
     this.spectralField=field;this.spectralIndex=field.index;
-    field.bands.forEach(({first,second,length},i)=>{
+    field.bands.forEach((band,i)=>{
+      const {first,second}=band;
       const texture=this.spectralMaps[i],data=texture.image.data;
       for(let j=0;j<first.length;j++){data[j*2]=first[j];data[j*2+1]=second[j];}
       texture.needsUpdate=true;
-      const slopes=this.spectralSlopeMaps[i],pixels=slopes.image.data,density=spectralSize/(2*length);
-      // Periodic central differences at texel centres, interpolated in space
-      // and time by the shader. Cell-edge normals therefore agree on both
-      // sides; differentiating bilinear heights would introduce sharp seams.
-      for(let z=0;z<spectralSize;z++)for(let x=0;x<spectralSize;x++){
-        const j=z*spectralSize+x,left=z*spectralSize+(x-1+spectralSize)%spectralSize;
-        const right=z*spectralSize+(x+1)%spectralSize;
-        const up=((z-1+spectralSize)%spectralSize)*spectralSize+x,down=((z+1)%spectralSize)*spectralSize+x;
-        pixels[j*4]=(first[right]-first[left])*density;
-        pixels[j*4+1]=(first[down]-first[up])*density;
-        pixels[j*4+2]=(second[right]-second[left])*density;
-        pixels[j*4+3]=(second[down]-second[up])*density;
-      }
+      const slopes=this.spectralSlopeMaps[i];
+      writeSpectralSlopes(band,slopes.image.data);
       slopes.needsUpdate=true;
     });
   }

@@ -22,56 +22,6 @@ export async function requestFidelity(engine){
  return Fidelity.request(fsr3);
 }
 
-// Exercise the same WASM scaler and resource formats used by the live trial.
-// A submitted command alone does not prove that the shader wrote a frame.
-export async function verifyFidelity(engine){
- const fidelity=await requestFidelity(engine);
- const device=fidelity.gpu_device(),size=32,bytesPerRow=size*8;
- const resources=[];
- let scaler,validation,memory;
- const create=(format,usage)=>{
-  const texture=device.createTexture({size:[size,size],format,usage});
-  resources.push(texture);
-  return texture;
- };
- try{
-  device.pushErrorScope('out-of-memory');
-  device.pushErrorScope('validation');
-  const source=GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.RENDER_ATTACHMENT;
-  const color=create('rgba16float',source),depth=create('r32float',source),motion=create('rgba16float',source);
-  const output=create('rgba16float',GPUTextureUsage.STORAGE_BINDING|GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.COPY_SRC);
-  const buffer=device.createBuffer({size:size*bytesPerRow,usage:GPUBufferUsage.MAP_READ|GPUBufferUsage.COPY_DST});
-  resources.push(buffer);
-  const encoder=device.createCommandEncoder();
-  for(const [texture,rgba] of [[color,[.24,.43,.61,1]],[depth,[.8,0,0,0]],[motion,[0,0,0,0]]]){
-   encoder.beginRenderPass({colorAttachments:[{view:texture.createView(),loadOp:'clear',storeOp:'store',clearValue:rgba}]}).end();
-  }
-  device.queue.submit([encoder.finish()]);
-  scaler=fidelity.scaler(engine==='fsr3',size,size,size,size);
-  scaler.dispatch(color,depth,motion,output,undefined,0,.15,1500,.74,16.7,true);
-  const read=device.createCommandEncoder();
-  read.copyTextureToBuffer({texture:output},{buffer,bytesPerRow},[size,size]);
-  device.queue.submit([read.finish()]);
-  validation=device.popErrorScope();
-  memory=device.popErrorScope();
-  await buffer.mapAsync(GPUMapMode.READ);
-  const pixels=new Uint16Array(buffer.getMappedRange());
-  const midpoint=(size/2)*(bytesPerRow/2+4);
-  const colorWritten=[...pixels.slice(midpoint,midpoint+3)].every(value=>value>0&&value<0x7c00);
-  buffer.unmap();
-  const error=(await Promise.all([validation,memory])).find(Boolean);
-  if(error)throw Error(error.message);
-  if(!colorWritten)throw Error('FidelityFX did not produce a valid GPU frame');
- }finally{
-  if(!validation){void device.popErrorScope().catch(()=>{});void device.popErrorScope().catch(()=>{});}
-  scaler?.free();
-  resources.forEach(resource=>resource.destroy());
-  fidelity.free();
-  device.destroy();
- }
- return true;
-}
-
 // Adapts the two FidelityFX implementations to the renderer's existing
 // UpscalePass, including its scene MRT, spray mask and display transform.
 export class FidelityUpscaler{
