@@ -9,7 +9,7 @@ const compatible = process.argv.includes('--compatible');
 const openChrome = compatible || process.argv.includes('--webgpu');
 const port = 47861;
 const cwd = new URL('.', import.meta.url);
-const build = '0.13-webgpu-lighthouse';
+const build = '0.13-webgpu-relaunch-fft';
 const host = '127.0.0.1';
 const address = port => `http://${host}:${port}/`;
 const localAppData = process.env.LOCALAPPDATA || path.join(homedir(), 'AppData', 'Local');

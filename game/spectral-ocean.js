@@ -146,6 +146,21 @@ function bilinear(array,z0,z1,x0,x1,sx,sz) {
   return a*(1-sz)+b*sz;
 }
 
+// Pack the slopes of both FFT ticks. Each renderer interpolates the same
+// periodic central differences in space and time.
+export function writeSpectralSlopes({first,second,length},pixels){
+  const density=size/(2*length),mask=size-1;
+  for(let z=0;z<size;z++)for(let x=0;x<size;x++){
+    const i=(z*size+x)*4;
+    const left=z*size+((x-1)&mask),right=z*size+((x+1)&mask);
+    const up=((z-1)&mask)*size+x,down=((z+1)&mask)*size+x;
+    pixels[i]=(first[right]-first[left])*density;
+    pixels[i+1]=(first[down]-first[up])*density;
+    pixels[i+2]=(second[right]-second[left])*density;
+    pixels[i+3]=(second[down]-second[up])*density;
+  }
+}
+
 export function spectralHeight(environment,x,z,time) {
   return spectralSampler(environment,time)(x,z);
 }

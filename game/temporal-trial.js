@@ -1,7 +1,7 @@
 import * as T from '../vendor/webgpu/three.webgpu.js';
 import {Discard,Fn,If,positionGeometry,positionWorld,uniform,vec3,vec4} from '../vendor/webgpu/three.tsl.js';
 import {UpscalePass} from '../vendor/webgpu/pmndrs-upscaler.js';
-import {significantWaveHeight,spectralSampler} from './spectral-ocean.js';
+import {significantWaveHeight,spectralFrame,spectralSampler} from './spectral-ocean.js';
 import {wave} from './water-waves.js';
 import {oceanAxis,liquidBoundary} from './water-geometry.js';
 import {waterMaterial,liquidUniforms,TemporalSpray} from './temporal-water.js';
@@ -94,7 +94,7 @@ export class TemporalTrial{
 
   oceanPatch(){
     const segments=this.oceanSegments=oceanSegments[this.world.graphics.level];
-    const axis=this.axis=oceanAxis(segments,3700);
+    const axis=this.axis=oceanAxis(segments,3700,{nearFraction:.5,middleRange:340});
     const spacing=axis.map((_,i)=>(axis[Math.min(segments,i+1)]-axis[Math.max(0,i-1)])*.5);
     this.swellWeights=new Float32Array((segments+1)**2);
     this.windWeights=new Float32Array(this.swellWeights.length);
@@ -321,6 +321,7 @@ export class TemporalTrial{
       previous.dispose();
     }
     const environment=trial.environment;
+    this.boundaries.updateSpectrum(environment.oceanModel==='spectrum'?spectralFrame(environment,trial.time):null);
     speed.value=Math.hypot(trial.velocity[0],trial.velocity[2]);
     waveEnergy.value=environment.oceanModel==='spectrum'?significantWaveHeight(environment)*.54:environment.wave;
     waterFx.value=this.world.graphics.effects?this.world.graphics.water.detail:0;
@@ -531,7 +532,7 @@ export class TemporalTrial{
       this.framePending=Promise.all([...checks,device.queue.onSubmittedWorkDone()]).then(results=>{
         const error=results.find(Boolean);
         if(error)throw error;
-        if(submitted&&!this.disposed&&!this.failed&&this.trial===trial){
+        if(submitted&&!this.disposed&&!this.failed&&this.trial===trial&&this.world.trial===trial){
           this.completedFrameDuration=performance.now()-this.frameStarted;
           this.completedFrameCount++;
           if(present&&(warming||this.canvas.hidden))this.show();
