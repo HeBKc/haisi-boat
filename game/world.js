@@ -92,6 +92,10 @@ export class ShipWorld{
    fragmentShader:`varying vec3 p;uniform float detail;uniform float time;uniform vec3 lightDirection;
 ${skyDetail}
 void main(){vec3 ray=normalize(p);vec3 c;
+#ifdef LIGHTWEIGHT_SKY
+c=trialSky(ray,lightDirection);
+if(nightScene<.5)c+=trialSun(ray,lightDirection);
+#else
 if(detail>.5||atmosphere>.5)c=detailedSky(ray,lightDirection,time);
 else c=clearSky(ray,lightDirection)+sunDisk(ray,lightDirection);
 if(trialGrade>.5){
@@ -100,6 +104,7 @@ if(trialGrade>.5){
   c=mix(base,min(c,vec3(1.25)),clouds*.44)+trialSun(ray,lightDirection);
 }
 if(nightScene>.5)c=nightSkyVisible(ray,lightDirection);
+#endif
 gl_FragColor=vec4(c,1.);
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
@@ -266,7 +271,15 @@ gl_FragColor=vec4(c,1.);
 
  }
  drawTimberVolume(result,enabled){if(this.timberPreview){disposeGroup(this.timberPreview);this.timberPreview=null;}if(!enabled||this.trial)return;const group=new T.Group();this.timberPreview=group;this.boat.add(group);for(const c of result.chambers){const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.Float32BufferAttribute(c.surface,3));const shell=mesh(geometry,new T.MeshBasicMaterial({color:'#70c4bd',side:T.DoubleSide,transparent:true,opacity:.22,depthTest:false,depthWrite:false}),group);shell.renderOrder=45;for(const p of c.rim){const mark=mesh(new T.SphereGeometry(.055,7,5),new T.MeshBasicMaterial({color:'#e4bc68',depthTest:false}),group,p);mark.renderOrder=46;}}}
- setQuality(settings,mobile){applyWorldQuality(this,settings,mobile);}
+ setQuality(settings,mobile){
+  applyWorldQuality(this,settings,mobile);
+  const material=this.sky.material;
+  if(this.direct3DCompatibility!==Object.hasOwn(material.defines,'LIGHTWEIGHT_SKY')){
+   if(this.direct3DCompatibility)material.defines.LIGHTWEIGHT_SKY=1;
+   else delete material.defines.LIGHTWEIGHT_SKY;
+   material.needsUpdate=true;
+  }
+ }
  loseWebGL(event){
   event.preventDefault();
   this.webglLost=true;
@@ -352,7 +365,7 @@ gl_FragColor=vec4(c,1.);
   console.warn(`WebGPU temporal sea trial (${engine}) unavailable`,error);
  }
  canUseTemporalTrial(){
-  return this.temporalTrialEnabled&&this.trial&&!this.temporalComparison&&!this.cutaway&&!this.xray;
+  return !this.direct3DCompatibility&&this.temporalTrialEnabled&&this.trial&&!this.temporalComparison&&!this.cutaway&&!this.xray;
  }
  async createTemporalTrial(engine){
   if(!navigator.gpu||this.unavailableTemporalEngines?.has(engine))
@@ -436,7 +449,7 @@ gl_FragColor=vec4(c,1.);
     gl.deleteSync(this.webglFence);
     this.webglFence=null;
    }
-   const canStartGPU=navigator.gpu&&!this.temporalComparison&&!this.cutaway&&!this.xray;
+   const canStartGPU=!this.direct3DCompatibility&&navigator.gpu&&!this.temporalComparison&&!this.cutaway&&!this.xray;
    let gpuFailure;
    const gpuDeadline=performance.now()+28000;
    if(canStartGPU&&requestsTemporalTrial(settings)){
@@ -609,7 +622,7 @@ gl_FragColor=vec4(c,1.);
   }
   this.viewportLimit??=gl.getParameter(gl.MAX_VIEWPORT_DIMS);
   const max=this.renderer.capabilities.maxTextureSize;
-  const pixelBudget=this.graphics?.level==='ultra'?4000000:3000000;
+  const pixelBudget=this.direct3DCompatibility?1500000:this.graphics?.level==='ultra'?4000000:3000000;
   const scale=Math.min(this.graphics?.scale||1,Math.sqrt(pixelBudget/(w*h)),
    Math.min(max,this.viewportLimit[0])/w,Math.min(max,this.viewportLimit[1])/h);
   // Assigning canvas dimensions clears its contents, even at the same size.

@@ -297,6 +297,11 @@ void main(){
   float glintVariance=min(.015,.15*(dot(normalDx,normalDx)+dot(normalDy,normalDy)));
   float fresnel=pow(1.-max(dot(eye,n),0.),3.);
   vec3 color=mix(waterTint,vec3(.32,.49,.49),fresnel*.82);
+  #ifdef LIGHTWEIGHT_WATER
+  vec3 reflected=reflect(-eye,n);
+  color=mix(waterTint*mix(1.,.25,nightScene),trialSky(reflected,light),fresnel);
+  color+=trialWaterGlint(dot(reflected,light),glintVariance);
+  #else
   if(trialGrade>.5||nightScene>.5){
     vec3 ray=reflect(-eye,n);
     color=trialWaterColor(ray,light,.022+.88*pow(1.-max(dot(eye,n),0.),4.),glintVariance);
@@ -319,6 +324,7 @@ void main(){
     else enhanced+=vec3(1.,.78,.46)*(filteredSunGlint(sun,142.,glintVariance)*2.8+pow(sun,25.)*.11);
     color=mix(color,enhanced,1.-smoothstep(60.,95.,dist));
   }
+  #endif
   if(waterEffect>0){
     float foam=0.;
     float slope=length(surfaceNormal.xz)/max(.1,surfaceNormal.y);
