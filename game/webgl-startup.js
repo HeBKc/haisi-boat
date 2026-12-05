@@ -1,6 +1,6 @@
 import {WebGLRenderer} from 'three';
 
-export function createWebGLRenderer({antialias=true,alpha=false,powerPreference='high-performance'}={}){
+export function createWebGLRenderer({antialias=false,alpha=false,powerPreference='high-performance'}={}){
   let lastMessage='';
   for(const attributes of [{antialias,alpha,powerPreference},{antialias:false,alpha,powerPreference:'default'}]){
     const canvas=document.createElement('canvas');

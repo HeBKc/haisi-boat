@@ -9,13 +9,21 @@ export function applyWorldQuality(world, settings, mobile = world.mobileGraphics
   world.mobileGraphics = mobile;
   const graphics = effectiveGraphics(settings, mobile);
   const {renderer, sun} = world;
+  const gl=renderer.getContext(),debug=gl.getExtension('WEBGL_debug_renderer_info');
+  const rendererName=debug?gl.getParameter(debug.UNMASKED_RENDERER_WEBGL):'';
+  world.direct3DCompatibility=/D3D11|Direct3D11/i.test(rendererName)&&/Radeon VII|0x0*66af\b/i.test(rendererName);
+  if(world.direct3DCompatibility){
+    Object.assign(graphics,{shadows:Math.min(graphics.shadows,1024),optics:false,refraction:false,
+      waterCaustics:false,softReflections:false,shafts:false,panorama:false,
+      ambientOcclusion:'off',globalIllumination:'off'});
+  }
   if(world.graphics?.fps!==graphics.fps)world.renderAt=undefined;
   const night=isNightScene(settings,Boolean(world.trial&&!world.temporalComparison));
   if(night){graphics.clouds=0;graphics.fog=false;graphics.panorama=false;}
   const atSea=Boolean(world.trial||world.isNavigation);
   const nightAtSea=night&&atSea&&graphics.level!=='low'&&settings.effects;
   graphics.localSeaMist=atSea&&(graphics.seaMist||nightAtSea&&settings.seaMist==='auto');
-  if(nightAtSea&&settings.shafts==='auto')graphics.shafts=true;
+  if(nightAtSea&&settings.shafts==='auto'&&!world.direct3DCompatibility)graphics.shafts=true;
   world.graphics = graphics;
   renderer.toneMapping=toneMappings[settings.colorGrade]??toneMappings.agx;
   world.scene.environment=graphics.materialDetail==='basic'?null:marineEnvironment(night);

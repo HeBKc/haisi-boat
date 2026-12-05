@@ -90,6 +90,13 @@ export class WaterView {
   }
 
   setQuality(graphics) {
+    const material=this.ocean.material;
+    const lightweight=this.world.direct3DCompatibility;
+    if(lightweight!==Object.hasOwn(material.defines,'LIGHTWEIGHT_WATER')){
+      if(lightweight)material.defines.LIGHTWEIGHT_WATER=1;
+      else delete material.defines.LIGHTWEIGHT_WATER;
+      material.needsUpdate=true;
+    }
     const segments=graphics.water.segments;
     if(this.ocean.geometry.parameters.widthSegments!==segments){
       this.ocean.geometry.dispose();
