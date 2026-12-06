@@ -1,0 +1,86 @@
+在 EC2 上启用 Codex 文件下载
+============================
+
+完成后，登录 Codex 工作区，在「工具 → 下载文件」中浏览 projects 目录并下载文件。
+部署补丁已在 EC2 工作区里。你可从 GitHub 点右上角的 Raw，打开纯文本版本后复制命令。
+
+第 1 步：确认要连接的 EC2
+
+登录 AWS 控制台，把区域切到 Asia Pacific (Tokyo)，区域代码是 ap-northeast-1。
+打开 EC2 → 实例，选中运行 Codex 工作区的实例。记下「公网 IPv4 地址」。
+如果有多台实例，核对该地址与平时打开的 Codex 工作区网址中的 IP 一致。
+
+第 2 步：从 AWS CloudShell 连接 EC2
+
+打开 AWS 控制台里的 CloudShell，把下面这段完整粘贴进去。提示输入时，输入第 1 步的
+公网 IPv4 地址并按回车。出现 “Starting session” 并进入远程终端后，继续第 3 步。
+
+----- CloudShell 命令开始 -----
+connect_codex_ec2() {
+  local public_ip instance_id
+  read -r -p '输入 EC2 公网 IPv4 地址: ' public_ip
+  instance_id=$(aws ec2 describe-instances --region ap-northeast-1 \
+    --filters "Name=ip-address,Values=$public_ip" \
+              "Name=instance-state-name,Values=running" \
+    --query 'Reservations[].Instances[].InstanceId | [0]' --output text) || return
+
+  case "$instance_id" in
+    i-*) aws ssm start-session --region ap-northeast-1 --target "$instance_id" ;;
+    *) printf '未查到这台运行中的 EC2。请检查 AWS 账号、东京区域和公网 IP。\n' >&2
+       return 1 ;;
+  esac
+}
+connect_codex_ec2
+----- CloudShell 命令结束 -----
+
+如果提示缺少 Session Manager 插件，可从 EC2 控制台选中同一台实例，然后点击「连接 →
+Session Manager → 连接」。进入远程终端后，同样执行第 3 步。
+
+如果提示 AccessDenied，请确认当前 AWS 登录身份有权连接该实例并使用 Session Manager。
+如果提示 TargetNotConnected，请到 Systems Manager 中检查该实例是否在线。连接失败时，
+请保留报错文字。AWS 说明如下。
+https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-sessions-start.html
+https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-troubleshooting.html
+
+第 3 步：在 EC2 远程终端部署补丁
+
+先保存网页 Codex 中的工作，服务重启会断开现有终端。把下列命令从 sudo 到最后一行 DEPLOY
+完整粘贴到第 2 步进入的 EC2 终端。在最后一行之后按回车执行。
+
+----- EC2 命令开始 -----
+sudo -n bash -s <<'DEPLOY'
+set -euo pipefail
+cd /opt/ec2-direct-harness
+source_patch=/var/lib/ec2-browser-workspace/projects/.codex-file-download-deploy/codex-file-download.patch
+backup=$(mktemp -d /var/backups/ec2-direct-harness.XXXXXX)
+cp -- "$source_patch" "$backup/change.patch"
+printf '%s  %s\n' \
+  e2bfce1116a918625ecce6be9a18e7a2520c7b7db75dee4c4c65d89509af5f95 \
+  "$backup/change.patch" | sha256sum -c -
+patch --dry-run --fuzz=0 --batch --forward -p1 -i "$backup/change.patch"
+cp -a -- server.py assets/ui.css "$backup/"
+
+if patch --fuzz=0 --batch --forward -p1 -i "$backup/change.patch" &&
+   systemctl restart ec2-direct-harness.service &&
+   [[ $(curl -sS --retry 3 --retry-connrefused --max-time 5 \
+        -o /dev/null -w '%{http_code}' http://127.0.0.1:18766/files) == 303 ]]; then
+  printf '部署成功。备份目录为 %s\n' "$backup"
+else
+  cp -a -- "$backup/server.py" server.py
+  cp -a -- "$backup/ui.css" assets/ui.css
+  printf '部署检查失败，已恢复原文件。备份目录为 %s\n' "$backup" >&2
+  systemctl restart ec2-direct-harness.service
+  exit 1
+fi
+DEPLOY
+----- EC2 命令结束 -----
+
+看到「部署成功」再继续。若 sudo 提示没有权限，请使用这台 EC2 上已有 sudo 权限的管理员
+会话。如果提示补丁文件不存在，先确认当前是在正确 EC2 的远程终端。如果 SHA-256 校验或
+试运行失败，请保留报错，脚本会在修改服务文件之前停止。
+
+第 4 步：在浏览器里验证
+
+1. 用原来的 https://你的公网IPv4:8443/open/codex 地址重新打开页面并登录。
+2. 点击「工具 → 下载文件」。浏览器会在新标签页打开文件列表。
+3. 点击一个文件名。打开下载后的文件，确认内容正确。
