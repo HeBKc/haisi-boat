@@ -1,46 +1,31 @@
-在 EC2 上启用 Codex 文件下载
-============================
+通过 EC2 远程终端启用 Codex 文件下载
+====================================
 
+从 AWS 控制台打开 EC2 远程终端即可部署，无需 CloudShell。
 完成后，登录 Codex 工作区，在「工具 → 下载文件」中浏览 projects 目录并下载文件。
-部署补丁已在 EC2 工作区里。你可从 GitHub 点右上角的 Raw，打开纯文本版本后复制命令。
+部署补丁已在 EC2 工作区里。可在 GitHub 点 Raw 打开纯文本版本，方便复制命令。
 
-第 1 步：确认要连接的 EC2
+第 1 步：在 EC2 控制台打开远程终端
 
-登录 AWS 控制台，把区域切到 Asia Pacific (Tokyo)，区域代码是 ap-northeast-1。
-打开 EC2 → 实例，选中运行 Codex 工作区的实例。记下「公网 IPv4 地址」。
-如果有多台实例，核对该地址与平时打开的 Codex 工作区网址中的 IP 一致。
+1. 登录 AWS 控制台，把区域切到 Asia Pacific (Tokyo)，区域代码是 ap-northeast-1。
+2. 打开 EC2 → 实例，选中运行 Codex 工作区的实例。若有多台，核对公网 IPv4
+   与平时打开的 Codex 工作区网址中的 IP 一致。
+3. 点「连接 → Session Manager → 连接」。浏览器会打开这台 EC2 的远程终端。
 
-第 2 步：从 AWS CloudShell 连接 EC2
-
-打开 AWS 控制台里的 CloudShell，把下面这段完整粘贴进去。提示输入时，输入第 1 步的
-公网 IPv4 地址并按回车。出现 “Starting session” 并进入远程终端后，继续第 3 步。
-
------ CloudShell 命令开始 -----
-connect_codex_ec2() {
-  local public_ip instance_id
-  read -r -p '输入 EC2 公网 IPv4 地址: ' public_ip
-  instance_id=$(aws ec2 describe-instances --region ap-northeast-1 \
-    --filters "Name=ip-address,Values=$public_ip" \
-              "Name=instance-state-name,Values=running" \
-    --query 'Reservations[].Instances[].InstanceId | [0]' --output text) || return
-
-  case "$instance_id" in
-    i-*) aws ssm start-session --region ap-northeast-1 --target "$instance_id" ;;
-    *) printf '未查到这台运行中的 EC2。请检查 AWS 账号、东京区域和公网 IP。\n' >&2
-       return 1 ;;
-  esac
-}
-connect_codex_ec2
------ CloudShell 命令结束 -----
-
-如果提示缺少 Session Manager 插件，可从 EC2 控制台选中同一台实例，然后点击「连接 →
-Session Manager → 连接」。进入远程终端后，同样执行第 3 步。
-
-如果提示 AccessDenied，请确认当前 AWS 登录身份有权连接该实例并使用 Session Manager。
-如果提示 TargetNotConnected，请到 Systems Manager 中检查该实例是否在线。连接失败时，
-请保留报错文字。AWS 说明如下。
+如果 Session Manager 无法连接，可以使用已配置的「EC2 实例连接 → 连接」，或通过你已有
+的 SSH 管理员会话连接同一台 EC2。若控制台提示权限不足，请让 AWS 管理员检查连接权限。
+AWS 文档：
 https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-sessions-start.html
-https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-troubleshooting.html
+https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-instance-connect-methods.html
+
+第 2 步：在 EC2 远程终端检查部署权限
+
+运行下面一行。最后输出 0，表示可以继续第 3 步。
+
+sudo -v && sudo -n id -u
+
+如果只打开了 8443 上的 Codex 网页终端，该终端以 ec2-workbench 账号运行，
+系统已禁用 sudo 提权。请回到第 1 步，使用有 sudo 权限的 EC2 远程终端。
 
 第 3 步：在 EC2 远程终端部署补丁
 
