@@ -5,6 +5,7 @@
 完成后，登录 Codex 工作区，在「工具 → 下载文件」中浏览 projects 目录并下载文件。
 部署补丁已在 EC2 工作区里。可在 GitHub 点 Raw 打开纯文本版本，方便复制命令。
 已启用 Codex 文件下载、只想给 OpenCode 加入口的用户，直接看第 5 步。
+已部署 OpenCode 下载入口、要让 OpenCode 在网页断开后继续运行的用户，直接看第 6 步。
 
 第 1 步：在 EC2 控制台打开远程终端
 
@@ -106,3 +107,44 @@ DEPLOY
 
 看到「部署成功」后，从工作区首页重新登录并打开 OpenCode，点「工具 → 下载文件」，
 选一个文件试下载。也可回到 Codex，确认它的下载入口仍然可用。
+
+第 6 步  让 OpenCode 在网页断开后继续运行
+
+本节适用于已部署 OpenCode 下载入口的版本。打开第 1 步的 EC2 远程终端，
+用第 2 步检查 sudo 权限。等当前任务完成或保存进度后，再粘贴以下命令。
+部署会重启工作区服务，并断开现有网页终端。
+
+----- OpenCode 后台会话部署命令开始 -----
+sudo -n bash -s <<'DEPLOY'
+set -euo pipefail
+cd /opt/ec2-direct-harness
+test -x /usr/bin/tmux
+source_patch=/var/lib/ec2-browser-workspace/projects/.codex-file-download-deploy/opencode-background-session.patch
+backup=$(mktemp -d /var/backups/ec2-opencode-background.XXXXXX)
+cp -- "$source_patch" "$backup/change.patch"
+printf '%s  %s\n' \
+  0679779d73805f47e0924e8258873e3034c3549a835d73dfa7e5d2e1cfb0b8ab \
+  "$backup/change.patch" | sha256sum -c -
+patch --dry-run --fuzz=0 --batch --forward -p1 -i "$backup/change.patch"
+cp -a -- server.py "$backup/"
+
+if patch --fuzz=0 --batch --forward -p1 -i "$backup/change.patch" &&
+   python3 -c 'import ast; from pathlib import Path; ast.parse(Path("server.py").read_bytes())' &&
+   systemctl restart ec2-direct-harness.service &&
+   [[ $(curl -sS --retry 3 --retry-connrefused --max-time 5 \
+        -o /dev/null -w '%{http_code}' http://127.0.0.1:18766/open/opencode) == 303 ]]; then
+  printf '部署成功。备份目录为 %s\n' "$backup"
+else
+  cp -a -- "$backup/server.py" server.py
+  printf '部署检查失败，已恢复原文件。备份目录为 %s\n' "$backup" >&2
+  systemctl restart ec2-direct-harness.service
+  exit 1
+fi
+DEPLOY
+----- OpenCode 后台会话部署命令结束 -----
+
+看到「部署成功」后，重新登录并打开 OpenCode，启动一个短构建。任务开始后关闭浏览器
+标签页，等一会儿再打开 OpenCode，确认回到同一个会话并看到任务进度或结果。
+
+以后只需关闭网页，进行中的 OpenCode 任务就能继续跑。如需停止任务，在 OpenCode
+里按 Ctrl+C。工作区服务重启或 EC2 重启会结束当前会话。
